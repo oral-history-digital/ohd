@@ -31,8 +31,8 @@ gem 'cyrillizer'
 gem 'active_model_serializers', '~> 0.10.13'
 gem 'rails-latex'
 gem 'react_on_rails', '~> 14.0.4'
-# React on Rails 14 passes a positional options hash, which connection_pool 3 rejects.
-gem 'connection_pool', '~> 2.5'
+# react_on_rails < 16.2.0 requires connection_pool < 3.0, see
+gem 'connection_pool', '< 3.0'
 gem 'slim-rails'
 gem 'iso-639'
 gem 'countries'
