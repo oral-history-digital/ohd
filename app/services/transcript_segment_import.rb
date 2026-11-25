@@ -19,7 +19,6 @@ class TranscriptSegmentImport
       (@options[:contributions_attributes] || {}).each_value do |attributes|
         @interview.contributions.find(attributes[:id]).update!(speaker_designation: attributes[:speaker_designation])
       end
-
       @tape.segments.each(&:destroy!) if @options[:delete_existing]
 
       rows.each do |row|
@@ -35,8 +34,9 @@ class TranscriptSegmentImport
       rescue ActiveRecord::RecordInvalid => e
         raise unless e.record.errors[:timecode].any?
 
-        raise Timecode::ImportFormatError,
-              "#{row[:location]}: start timecode #{row[:original]}. #{e.record.errors[:timecode].join('. ')}"
+        raise Timecode::ImportFormatError.new(ImportValidation.issue(
+          'timecode.save_failed', params: { value: row[:original] }, location: row[:location]
+        ))
       end
     end
   end
@@ -45,7 +45,7 @@ class TranscriptSegmentImport
   #
   # @param rows [Array<Hash>] Parsed transcript rows
   # @return [Array<Hash>] Copies of the rows with speaker IDs and update targets
-  # @raise [Timecode::ImportFormatError] If a timestamp repeats in the upload or stored tape
+  # @raise [Timecode::ImportFormatError] If a timecode is repeated in the upload or existing tape
   def validate!(rows)
     rows = rows.map { |row| row.except(:segment, :speaker_id) }
     speakers = TranscriptImportContributions.resolve(@interview, @options[:contributions_attributes])
@@ -60,11 +60,11 @@ class TranscriptSegmentImport
 
   private
 
-  # Requires unique upload timestamps and resolves existing targets by timecode alone.
-  # Replacement ignores stored duplicates but still rejects duplicate upload rows.
+  # Rejects repeated upload timestamps and resolves update targets by timecode alone.
+  # Replacement ignores old segments but still requires unique timestamps in the file.
   # @param rows [Array<Hash>] Parsed rows with resolved speakers and source locations
   # @return [void]
-  # @raise [Timecode::ImportFormatError] If a timestamp repeats in the upload or stored tape
+  # @raise [Timecode::ImportFormatError] If upload rows repeat a timestamp or stored targets are duplicated
   def match_segments(rows)
     by_timecode = rows.group_by { |row| row[:timecode] }
     existing = if @options[:delete_existing]
@@ -72,26 +72,24 @@ class TranscriptSegmentImport
                else
                  @tape.segments.where(interview_id: @interview.id, timecode: by_timecode.keys).group_by(&:timecode)
                end
-    errors = []
-    guidance = 'Timecodes must be different, even when speakers talk simultaneously. ' \
-               'Please adjust one of the identical timecodes by a few milliseconds.'
+    errors = ImportValidation.duplicate_timecode_issues(rows)
 
     by_timecode.each do |timecode, matching_rows|
+      next unless matching_rows.one?
+
+      row = matching_rows.first
       candidates = existing.fetch(timecode, [])
-      if matching_rows.size > 1
-        matching_rows.each do |row|
-          errors << "#{row[:location]}: timecode #{row[:original]} occurs #{matching_rows.size} times " \
-                    "in the uploaded file for this tape. #{guidance}"
-        end
-      elsif candidates.size > 1
-        row = matching_rows.first
-        errors << "#{row[:location]}: the existing transcript contains #{candidates.size} segments " \
-                  "with timecode #{timecode} for this tape. #{guidance}"
+      if candidates.size > 1
+        errors << ImportValidation.issue(
+          'segment.duplicate_existing',
+          params: { value: row[:original], count: candidates.size, timecode: timecode },
+          location: row[:location]
+        )
       else
-        matching_rows.first[:segment] = candidates.first
+        row[:segment] = candidates.first
       end
     end
 
-    raise Timecode::ImportFormatError, errors.join("\n") if errors.any?
+    raise Timecode::ImportFormatError.new(errors) if errors.any?
   end
 end
