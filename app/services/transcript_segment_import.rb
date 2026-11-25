@@ -15,18 +15,11 @@ class TranscriptSegmentImport
   # @raise [Timecode::ImportFormatError] If a timecode cannot be matched or saved
   def call(rows)
     @interview.with_lock(requires_new: true) do
+      rows = validate!(rows)
       (@options[:contributions_attributes] || {}).each_value do |attributes|
         @interview.contributions.find(attributes[:id]).update!(speaker_designation: attributes[:speaker_designation])
       end
 
-      speakers = @interview.contributions.reload.select { |contribution| contribution.speaker_designation.present? }
-      speakers_by_designation = speakers.group_by(&:speaker_designation)
-      rows.each do |row|
-        row[:speaker_id] = speakers_by_designation.fetch(row[:speaker], []).first&.person_id
-      end
-
-      # Validate file timestamps before replacement can delete any existing segments.
-      match_segments(rows)
       @tape.segments.each(&:destroy!) if @options[:delete_existing]
 
       rows.each do |row|
@@ -46,6 +39,23 @@ class TranscriptSegmentImport
               "#{row[:location]}: start timecode #{row[:original]}. #{e.record.errors[:timecode].join('. ')}"
       end
     end
+  end
+
+  # Resolves speakers and existing targets without saving or deleting records.
+  #
+  # @param rows [Array<Hash>] Parsed transcript rows
+  # @return [Array<Hash>] Copies of the rows with speaker IDs and update targets
+  # @raise [Timecode::ImportFormatError] If a timestamp repeats in the upload or stored tape
+  def validate!(rows)
+    rows = rows.map { |row| row.except(:segment, :speaker_id) }
+    speakers = TranscriptImportContributions.resolve(@interview, @options[:contributions_attributes])
+    speakers_by_designation = speakers.select { |speaker| speaker.speaker_designation.present? }
+                                      .group_by(&:speaker_designation)
+    rows.each do |row|
+      row[:speaker_id] = speakers_by_designation.fetch(row[:speaker], []).first&.person_id
+    end
+    match_segments(rows)
+    rows
   end
 
   private
