@@ -83,6 +83,20 @@
   مع أطيب التحيات,
 
   <%= @project_name %>
+<% when :nl -%>
+  Hallo <%= @resource.display_name %>,
+
+  Je hebt je aangemeld bij het <%= @project_name %>.
+
+  Bevestig je aanmelding.
+  
+  <%= link_to 'Aanmelding bevestigen', @url %>
+  
+  Als je je niet hebt aangemeld bij het <%= @project_name %>, kun je deze e-mail negeren. Je gegevens worden na 14 dagen automatisch verwijderd.
+  
+  Met vriendelijke groeten
+  
+  <%= @project_name %>
 <% else -%>
   Guten Tag <%= @resource.display_name %>,
 

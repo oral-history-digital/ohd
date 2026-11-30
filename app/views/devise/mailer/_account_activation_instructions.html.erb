@@ -49,6 +49,14 @@
   <p>ستُحذف بياناتك تلقائيًا بعد 14 يومًا.</p>
   <p>مع أطيب التحيات</p>
   <p><%= @project_name %></p>
+<% when :nl -%>
+  <p>Hallo <%= @resource.display_name %>,</p>
+  <p>Je hebt je aangemeld bij het <%= @project_name %>.</p>
+  <p>Bevestig je aanmelding.</p>
+  <p><%= link_to 'Aanmelding bevestigen', @url %></p>
+  <p>Als je je niet hebt aangemeld bij het <%= @project_name %>, kun je deze e-mail negeren. Je gegevens worden na 14 dagen automatisch verwijderd.</p>
+  <p>Met vriendelijke groeten</p>
+  <p><%= @project_name %></p>
 <% else -%>
   <p>Guten Tag <%= @resource.display_name %>,</p>
   <p>Sie haben sich für die Plattform <%= @project_name %> registriert.</p> 

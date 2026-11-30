@@ -37,9 +37,9 @@ module Archive
     config.datacite = config_for("datacite")
 
     config.i18n.load_path += Dir[Rails.root.join('config', 'locales', '**', '*.{rb,yml}')]
-    config.i18n.available_locales = [:en, :de, :ru, :el, :es, :uk, :ar, :tr]
+    config.i18n.available_locales = [:en, :de, :ru, :el, :es, :uk, :ar, :tr, :nl]
     config.i18n.default_locale = :de || config.i18n.default_locale
-    config.i18n.fallbacks = [:en, :de, :ru, :el, :es, :uk, :ar, :tr]
+    config.i18n.fallbacks = [:en, :de, :ru, :el, :es, :uk, :ar, :tr, :nl]
 
     config.time_zone = "Berlin"
     config.active_record.time_zone_aware_types = [:datetime, :time]
