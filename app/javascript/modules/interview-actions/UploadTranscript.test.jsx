@@ -109,16 +109,23 @@ test('preselects the only eligible language without an empty option', () => {
     expect(within(language).getAllByRole('option')).toHaveLength(1);
 });
 
-test('submit checks first and queues automatically after a valid response', async () => {
+test('checks first and only queues after an explicit second submission', async () => {
     const submitData = jest.fn();
     const dialog = openForm(submitData);
     const submit = within(dialog).getByRole('button', {
-        name: 'edit.upload_transcript.title',
+        name: 'import_validation.check_file',
     });
     expect(fetch).not.toHaveBeenCalled();
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
     expect(submit).toBeDisabled();
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'edit.upload_transcript.title',
+        })
+    );
     await waitFor(() => expect(submitData).toHaveBeenCalledTimes(1));
     expect(submitData).toHaveBeenCalledWith(
         { pathBase: '/adg/de' },
@@ -169,7 +176,7 @@ test('submit displays issues in InlineNotification and editing clears them witho
         }),
     });
     const submit = within(dialog).getByRole('button', {
-        name: 'edit.upload_transcript.title',
+        name: 'import_validation.check_file',
     });
     fireEvent.click(submit);
     expect(
@@ -187,6 +194,13 @@ test('submit displays issues in InlineNotification and editing clears them witho
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(submit);
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'edit.upload_transcript.title',
+        })
+    );
     await waitFor(() => expect(submitData).toHaveBeenCalledTimes(1));
     expect(fetch).toHaveBeenCalledTimes(2);
 });
@@ -194,6 +208,13 @@ test('submit displays issues in InlineNotification and editing clears them witho
 test('keeps the form on queue request failure and resets after closing', async () => {
     const submitData = jest.fn();
     const dialog = openForm(submitData);
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'import_validation.check_file',
+        })
+    );
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
     fireEvent.click(
         within(dialog).getByRole('button', {
             name: 'edit.upload_transcript.title',
@@ -232,7 +253,7 @@ test('shows checking and prevents duplicate submissions while validation is pend
     const dialog = openForm(submitData);
     fireEvent.click(
         within(dialog).getByRole('button', {
-            name: 'edit.upload_transcript.title',
+            name: 'import_validation.check_file',
         })
     );
     expect(screen.getByText('import_validation.checking')).toBeInTheDocument();
@@ -242,7 +263,8 @@ test('shows checking and prevents duplicate submissions while validation is pend
     await act(async () =>
         finish({ status: 200, json: async () => ({ valid: true, issues: [] }) })
     );
-    expect(submitData).toHaveBeenCalledTimes(1);
+    expect(submitData).not.toHaveBeenCalled();
+    expect(screen.getByText('import_validation.valid')).toBeInTheDocument();
 });
 
 test('preselects the only existing tape by its number', async () => {
@@ -254,6 +276,13 @@ test('preselects the only existing tape by its number', async () => {
     );
     expect(tape).toHaveValue('8');
     expect(within(tape).getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'import_validation.check_file',
+        })
+    );
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
     fireEvent.click(
         within(dialog).getByRole('button', {
             name: 'edit.upload_transcript.title',
@@ -277,12 +306,19 @@ test('requires an explicit existing tape when numbering has gaps', async () => {
             .map((option) => option.value)
     ).toEqual(['', '2', '7']);
     const submit = within(dialog).getByRole('button', {
-        name: 'edit.upload_transcript.title',
+        name: 'import_validation.check_file',
     });
     fireEvent.click(submit);
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.change(tape, { target: { value: '7' } });
     fireEvent.click(submit);
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'edit.upload_transcript.title',
+        })
+    );
     await waitFor(() => expect(submitData).toHaveBeenCalledTimes(1));
     expect(submitData.mock.calls[0][1].transcript.tape_number).toBe('7');
 });
@@ -316,7 +352,7 @@ test.each([
     expect(within(dialog).getByRole(role)).toHaveTextContent(message);
     expect(
         within(dialog).queryByRole('button', {
-            name: 'edit.upload_transcript.title',
+            name: 'import_validation.check_file',
         })
     ).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();

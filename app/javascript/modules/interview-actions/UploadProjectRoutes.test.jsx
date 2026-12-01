@@ -35,7 +35,8 @@ jest.mock('modules/ui', () => ({
 jest.mock('./hooks/useImportValidation', () => ({
     __esModule: true,
     useImportValidation: () => ({
-        status: 'idle',
+        // These routing tests exercise uploads that have already passed the check.
+        status: 'valid',
         issues: [],
         check: jest.fn().mockResolvedValue(true),
         reset: jest.fn(),

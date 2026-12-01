@@ -18,6 +18,9 @@ const mockTranslations = {
     'import_validation.file.missing_header': {
         de: 'Erforderliche Spaltenüberschrift fehlt: %{column}.',
     },
+    'import_validation.valid': {
+        de: 'Die Prüfung hat keine Fehler gefunden.',
+    },
     'import_validation.test': {
         en: 'Frame limit %{max}.',
         de: 'Frame-Grenze %{max}.',
@@ -94,4 +97,15 @@ test('renders missing header feedback without a timecode field prefix', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent(
         'Erforderliche Spaltenüberschrift fehlt: Speaker / Sprecher.'
     );
+});
+
+test('announces a successful check even when there are no issues', () => {
+    render(<ImportValidationFeedback status="valid" issues={[]} />);
+    expect(screen.getByRole('status')).toHaveClass(
+        'InlineNotification--success'
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+        'Die Prüfung hat keine Fehler gefunden.'
+    );
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
 });

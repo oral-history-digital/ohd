@@ -64,7 +64,7 @@ export function useImportValidation(pathBase, resource, prepareParams) {
                 }
                 if (sequence !== pending.current.sequence) return false;
                 setResult({
-                    status: json.valid ? 'idle' : 'invalid',
+                    status: json.valid ? 'valid' : 'invalid',
                     issues: json.issues,
                 });
                 return json.valid;
