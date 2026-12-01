@@ -29,6 +29,7 @@ test('only checks on demand with Rails multipart fields', async () => {
         valid = await result.current.check(values);
     });
     expect(valid).toBe(true);
+    expect(result.current.status).toBe('valid');
     const [url, options] = fetch.mock.calls[0];
     expect(url).toBe('/adg/de/transcripts/validate');
     expect(options.headers['X-CSRF-Token']).toBe('test-token');
@@ -96,6 +97,7 @@ test('handles non-JSON failures and allows another explicit submission', async (
         valid = await result.current.check(values);
     });
     expect(valid).toBe(true);
+    expect(result.current.status).toBe('valid');
 });
 
 test('route changes and unmounting invalidate checks even if fetch ignores abort', async () => {
@@ -133,4 +135,18 @@ test('route changes and unmounting invalidate checks even if fetch ignores abort
         valid = await check;
     });
     expect(valid).toBe(false);
+});
+
+test('editing after a successful check requires a fresh check', async () => {
+    fetch.mockResolvedValue(response());
+    const { result } = renderHook(() =>
+        useImportValidation('/adg/de', 'transcripts', prepare)
+    );
+    await act(async () => {
+        await result.current.check({ data: new File(['text'], 'file.csv') });
+    });
+    expect(result.current.status).toBe('valid');
+    act(() => result.current.reset());
+    expect(result.current.status).toBe('idle');
+    expect(fetch).toHaveBeenCalledTimes(1);
 });

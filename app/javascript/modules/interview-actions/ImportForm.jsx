@@ -11,7 +11,7 @@ import SpeakerDesignationInputs from './SpeakerDesignationInputs';
 import { useImportSpeakers, useImportValidation } from './hooks';
 
 /**
- * Validates an import before queueing it and displays errors or queued feedback.
+ * Checks an upload first, then queues it on a separate confirmed submission.
  * @param {Object} props - Import resource, fields, payload preparation, and callbacks.
  * @returns {React.ReactElement} Import controls or completion feedback.
  */
@@ -49,15 +49,18 @@ export default function ImportForm({
     const validation = useImportValidation(pathBase, resource, prepare);
 
     /**
-     * Queues a current, valid upload and waits for the Redux mutation callback.
+     * Checks unchecked values or queues a previously checked upload.
      * @param {Object} params - Scoped form values, including the uploaded file.
-     * @returns {Promise<void>} Resolves when the import is queued.
+     * @returns {Promise<void>} Resolves when the check finishes or the import is queued.
      */
     async function handleSubmit(params) {
         if (submitting || validation.status === 'checking') return;
         setSubmitError(false);
-        if (!(await validation.check(params[scope]))) {
-            throw new Error('Import pre-check did not pass');
+        if (validation.status !== 'valid') {
+            if (!(await validation.check(params[scope]))) {
+                throw new Error('Import pre-check did not pass');
+            }
+            return;
         }
         setSubmitting(true);
         return new Promise((resolve, reject) => {
@@ -115,7 +118,11 @@ export default function ImportForm({
                 }
                 onCancel={onCancel}
                 onSubmit={handleSubmit}
-                submitText={submitText}
+                submitText={
+                    validation.status === 'valid'
+                        ? submitText
+                        : 'import_validation.check_file'
+                }
                 values={values}
                 elements={elements.map((element) =>
                     element.elementType === 'speakerDesignationInputs'
