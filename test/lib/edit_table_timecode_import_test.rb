@@ -48,18 +48,56 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     end
   end
 
+  test 'rejects repeated file timestamps on the same tape regardless of speaker' do
+    original = @interview.segments.pluck(:id, :timecode)
+    with_table(['00:00:01.000', ' 00:00:01.000 '], speakers: %w[FIRST SECOND]) do |path|
+      error = assert_raises(Timecode::ImportFormatError) do
+        EditTableImport.new(@interview, path, :de).process
+      end
+      assert_equal 2, error.message.scan('occurs 2 times').size
+      assert_includes error.message, 'Timecodes must be different'
+    end
+    assert_equal original, @interview.segments.pluck(:id, :timecode)
+  end
+
+  test 'allows the same timestamp on different tapes' do
+    with_table(['00:00:01.000', '00:00:01.000'], tape_numbers: [1, 2]) do |path|
+      EditTableImport.new(@interview, path, :de).process
+    end
+    assert_equal 2, @interview.segments.where(timecode: '00:00:01.000').count
+  end
+
+  test 'references-only imports do not disambiguate stored timestamps by speaker' do
+    first_speaker, second_speaker = @interview.contributions.order(:id).to_a
+    first_speaker.update!(speaker_designation: 'FIRST')
+    tape = @interview.tapes.find_by!(number: 1)
+    [first_speaker.person_id, second_speaker.person_id].each do |speaker_id|
+      tape.segments.create!(interview: @interview, timecode: '00:31:15.000', speaker_id: speaker_id)
+    end
+    with_table(['00:31:15.000'], speakers: ['FIRST']) do |path|
+      error = assert_raises(Timecode::ImportFormatError) do
+        EditTableImport.new(@interview, path, :de, true).process
+      end
+      assert_includes error.message, 'must identify one existing segment'
+    end
+  end
+
   private
 
   # Writes an editing table with the interview's exported headers.
   # @param timecodes [Array<String>] Timecodes to place in consecutive rows
+  # @param tape_numbers [Array<Integer>, nil] Optional tape number for each row
+  # @param speakers [Array<String>, nil] Optional speaker designation for each row
   # @yieldparam path [String] Temporary CSV path
   # @return [void]
-  def with_table(timecodes)
+  def with_table(timecodes, tape_numbers: nil, speakers: nil)
     Tempfile.create(['edit-table', '.csv']) do |file|
       header = CSV.parse(EditTableImportTemplate.new(@interview, :de).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS)
       csv << header
-      timecodes.each { |timecode| csv << [1, timecode, 'INT'] }
+      timecodes.each_with_index do |timecode, index|
+        csv << [tape_numbers ? tape_numbers[index] : 1, timecode, speakers ? speakers[index] : 'INT']
+      end
       csv.flush
       yield file.path
     end
