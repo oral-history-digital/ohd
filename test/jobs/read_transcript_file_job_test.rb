@@ -34,6 +34,22 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     assert_equal original_segments, @tape.segments.pluck(:id, :timecode)
   end
 
+  test 'successful import email includes the destination tape number in both formats' do
+    @tape.duration = 60
+    @tape.save!
+    with_spreadsheet("00:00:01.000\t\tText\n") do |path|
+      assert_difference 'ActionMailer::Base.deliveries.count', 1 do
+        ReadTranscriptFileJob.perform_now(
+          interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path,
+          filename: 'transcript.csv', user: @user, delete_existing: true
+        )
+      end
+    end
+    message = ActionMailer::Base.deliveries.last
+    assert_includes message.text_part.decoded, "Band: #{@tape.number}"
+    assert_includes message.html_part.decoded, "Band: #{@tape.number}"
+  end
+
   test 'final spreadsheet duration accepts the exact limit and rejects an extra millisecond' do
     @tape.duration = 3600
     @tape.save!
@@ -83,6 +99,8 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     assert_equal ['duration.final_segment_too_long'], reported.pluck(:code)
     body = ActionMailer::Base.deliveries.last.text_part.decoded
     assert_includes body, 'duration.final_segment_too_long'
+    assert_includes body, "Band: #{@tape.number}"
+    assert_includes ActionMailer::Base.deliveries.last.html_part.decoded, "Band: #{@tape.number}"
     refute_includes body, 'Mysql2::Error'
     refute_includes body, 'transcript_spreadsheet_import.rb'
   end

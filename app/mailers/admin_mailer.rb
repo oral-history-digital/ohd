@@ -42,10 +42,14 @@ class AdminMailer < ApplicationMailer
     )
   end
 
+  # Sends job completion or failure details, including the optional destination tape number.
+  # Tape IDs are resolved only within the supplied interview.
+  # @return [Mail::Message] Completion or error notification
   def finished_job
     @receiver = params[:receiver]
     @type = params[:type]
     @interview = params[:interview]
+    @tape_number = @interview.tapes.find_by(id: params[:tape_id])&.number if @interview && params[:tape_id]
     @project = params[:project]
     @project_name = (@project && @project.name) || (@interview && @interview.project.name)
     @file = params[:file]

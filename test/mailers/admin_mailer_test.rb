@@ -18,6 +18,19 @@ class AdminMailerTest < ActionMailer::TestCase
     assert_equal [@umbrella.contact_email], message.reply_to
   end
 
+  test 'job emails omit tape context when absent or belonging to another interview' do
+    interview = Project.find_by!(shortname: 'test').interviews.first
+    other = Interview.create!(project: @umbrella, archive_id: "#{@umbrella.shortname}999", media_type: 'audio')
+    foreign_tape = other.tapes.create!(number: 7, media_id: "#{other.archive_id}_01_01")
+    [nil, foreign_tape.id].each do |tape_id|
+      message = AdminMailer.with(
+        receiver: @user, interview: interview, tape_id: tape_id, type: 'read_transcript_file'
+      ).finished_job.message
+      refute_includes message.text_part.decoded, 'Band:'
+      refute_includes message.html_part.decoded, 'Band:'
+    end
+  end
+
   test 'import diagnostics use the recipient language and escape uploaded values in HTML' do
     @umbrella.update!(available_locales: %w[en de])
     @user.update!(default_locale: 'de')
