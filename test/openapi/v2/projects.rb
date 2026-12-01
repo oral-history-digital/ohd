@@ -49,7 +49,7 @@ module ApiContract
             TEXT
 
           parameter name: :locale, in: :query,
-            schema: { type: :string, enum: %w[en de ru el es uk ar tr] },
+            schema: { type: :string, enum: %w[en de ru el es uk ar tr nl] },
             description: <<~TEXT
               Defaults to the current request locale, initialized from the application
               default locale. It need not occur in a project's available_locales.

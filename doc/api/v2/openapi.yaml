@@ -75,6 +75,7 @@ paths:
           - uk
           - ar
           - tr
+          - nl
         description: |
           Defaults to the current request locale, initialized from the application
           default locale. It need not occur in a project's available_locales.
@@ -199,6 +200,7 @@ paths:
           - uk
           - ar
           - tr
+          - nl
         description: Defaults to the current request locale. Empty or unsupported
           values return 400; independent of project available_locales.
       - name: profile
