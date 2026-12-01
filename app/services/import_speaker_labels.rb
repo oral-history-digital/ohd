@@ -11,7 +11,7 @@ class ImportSpeakerLabels
 
   # Extracts unique, nonblank labels while preserving the values used by the importer.
   # @return [Array<String>] Speaker labels, or no labels for unstructured formats
-  # @raise [Roo::HeaderRowNotFoundError, CSV::MalformedCSVError] If the table cannot be read
+  # @raise [Timecode::ImportFormatError, CSV::MalformedCSVError] If the table cannot be read
   def call
     path = @options.fetch(:file_path).to_s
     labels = if @edit_table
@@ -19,7 +19,12 @@ class ImportSpeakerLabels
              elsif TranscriptSpreadsheetImport::EXTENSIONS.include?(File.extname(path).delete_prefix('.'))
                workbook = Roo::Spreadsheet.open(path, csv_options: CSV_OPTIONS)
                workbook.sheets.flat_map do |name|
-                 workbook.sheet(name).parse(speaker: TranscriptSpreadsheetImport::HEADERS.fetch(:speaker)).pluck(:speaker)
+                 ImportValidation.parse_table(
+                   workbook.sheet(name),
+                   headers: TranscriptSpreadsheetImport::HEADERS.slice(:speaker),
+                   labels: TranscriptSpreadsheetImport::HEADER_LABELS.slice(:speaker),
+                   location: workbook.is_a?(Roo::CSV) ? {} : { sheet: name }
+                 ).pluck(:speaker)
                end
              elsif File.extname(path) == '.vtt'
                TranscriptSubtitleReader.new(path).speaker_designations

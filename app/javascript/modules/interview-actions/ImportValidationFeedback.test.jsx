@@ -15,6 +15,9 @@ const mockTranslations = {
     'import_validation.value_message': { en: '%{field} %{value}. %{message}' },
     'import_validation.located_message': { en: '%{location}: %{message}' },
     'import_validation.empty_value': { en: '(empty)' },
+    'import_validation.file.missing_header': {
+        de: 'Erforderliche Spaltenüberschrift fehlt: %{column}.',
+    },
     'import_validation.test': {
         en: 'Frame limit %{max}.',
         de: 'Frame-Grenze %{max}.',
@@ -72,4 +75,23 @@ test('renders uploaded content as escaped text', () => {
         'Zeile 2: Timecode "<script>bad</script>". Frame-Grenze 23.'
     );
     expect(document.querySelector('script')).toBeNull();
+});
+
+/** Checks that missing columns use the shared translated issue renderer. */
+test('renders missing header feedback without a timecode field prefix', () => {
+    render(
+        <ImportValidationFeedback
+            status="invalid"
+            issues={[
+                {
+                    code: 'file.missing_header',
+                    params: { column: 'Speaker / Sprecher' },
+                    location: {},
+                },
+            ]}
+        />
+    );
+    expect(screen.getByRole('listitem')).toHaveTextContent(
+        'Erforderliche Spaltenüberschrift fehlt: Speaker / Sprecher.'
+    );
 });

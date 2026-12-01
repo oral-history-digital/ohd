@@ -213,7 +213,10 @@ class TranscriptsControllerTest < ActionController::TestCase
       assert_read_only_validation(parameters)
     end
     assert_response :unprocessable_entity
-    assert_equal 'file.invalid_structure', JSON.parse(response.body)['issues'].first['code']
+    issues = JSON.parse(response.body).fetch('issues')
+    assert_equal ['file.missing_header'] * 3, issues.pluck('code')
+    assert_equal TranscriptSpreadsheetImport::HEADER_LABELS.values, issues.map { |issue| issue['params']['column'] }
+    assert issues.all? { |issue| issue['location'].empty? }
   end
 
   test 'pre-check requires authentication' do
