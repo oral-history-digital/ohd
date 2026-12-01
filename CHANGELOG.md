@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- fix(transcript): show empty segments in edit view ([e57dbadfe](https://github.com/oral-history-digital/ohd/commit/e57dbadfeaee0f1a21c3aebb4c84748b4913d215))
 - fix(deploy): pin Bundler 2.5.22 for staging Passenger ([d656cc75d](https://github.com/oral-history-digital/ohd/commit/d656cc75d024474ed5f8c63c206d33ae6135f877))
 
 ## [2.13.2] - 2026-11-23
