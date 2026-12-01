@@ -65,6 +65,19 @@ class ImportValidationMessagesTest < ActiveSupport::TestCase
     end
   end
 
+  test 'renders the final duration limit in English and German' do
+    require Rails.root.join('db/migrate/20261201150000_add_final_segment_duration_error').to_s
+    AddFinalSegmentDurationError.new.up
+    issue = ImportValidation.issue('duration.final_segment_too_long', params: {
+      duration: '00:55:00.000', tape_end: '01:00:00.000', maximum: 999.99
+    })
+    %i[en de].each do |locale|
+      message = ImportValidationMessages.render([issue], locale)
+      %w[00:55:00.000 01:00:00.000 999.99].each { |value| assert_includes message, value }
+      refute_includes message, '%{'
+    end
+  end
+
   test 'renders speaker-independent duplicate counts for uploads and existing transcripts' do
     require Rails.root.join('db/migrate/20261125120000_add_import_validation_translations').to_s
     %w[segment.ambiguous segment.duplicate_existing].each do |code|

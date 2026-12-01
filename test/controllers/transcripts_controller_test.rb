@@ -164,7 +164,7 @@ class TranscriptsControllerTest < ActionController::TestCase
     @tape.duration = 3600
     @tape.save!
     cases = [
-      ['.csv', "Timecode\tSpeaker\tTranskript\n00:05:00.000\t\tText\n", 'plausibility.final_start_gap'],
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:45:00.000\t\tText\n", 'plausibility.final_start_gap'],
       ['.vtt', "WEBVTT\n\n00:00:00.000 --> 00:05:00.000\nText\n", 'plausibility.final_end_gap'],
       ['.srt', "1\n00:00:00,000 --> 00:05:00,000\nText\n", 'plausibility.final_end_gap']
     ]
@@ -176,11 +176,29 @@ class TranscriptsControllerTest < ActionController::TestCase
         assert_equal true, result['valid']
         assert_empty result['issues']
         assert_equal [code, 'plausibility.replace_tape'], result['warnings'].pluck('code')
-        assert_equal '00:55:00.000', result['warnings'].first['params']['gap']
+        expected_gap = extension == '.csv' ? '00:15:00.000' : '00:55:00.000'
+        assert_equal expected_gap, result['warnings'].first['params']['gap']
         parameters[:transcript][:delete_existing] = 'false'
         assert_read_only_validation(parameters)
         assert_equal [code], JSON.parse(response.body)['warnings'].pluck('code')
       end
+    end
+  end
+
+  test 'pre-check blocks an oversized final spreadsheet segment before replacement' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    @tape.duration = 3600
+    @tape.save!
+    with_validation_upload("Timecode\tSpeaker\tTranskript\n00:05:00.000\t\tText\n", '.csv') do |parameters|
+      assert_read_only_validation(parameters)
+      assert_response :unprocessable_entity
+      result = JSON.parse(response.body)
+      assert_equal false, result['valid']
+      issue = result['issues'].sole
+      assert_equal 'duration.final_segment_too_long', issue['code']
+      assert_equal({ 'row' => 2, 'field' => 'timecode' }, issue['location'])
+      assert_equal '00:55:00.000', issue['params']['duration']
+      assert_equal 999.99, issue['params']['maximum']
     end
   end
 
