@@ -154,7 +154,32 @@ class TranscriptsControllerTest < ActionController::TestCase
         parameters[:transcript].merge!(settings)
         assert_read_only_validation(parameters)
         assert_response :ok
-        assert_equal({ 'valid' => true, 'issues' => [] }, JSON.parse(response.body))
+        assert_equal({ 'valid' => true, 'issues' => [], 'warnings' => [] }, JSON.parse(response.body))
+      end
+    end
+  end
+
+  test 'pre-check reports partial transcript warnings without blocking or writing' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    @tape.duration = 3600
+    @tape.save!
+    cases = [
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:05:00.000\t\tText\n", 'plausibility.final_start_gap'],
+      ['.vtt', "WEBVTT\n\n00:00:00.000 --> 00:05:00.000\nText\n", 'plausibility.final_end_gap'],
+      ['.srt', "1\n00:00:00,000 --> 00:05:00,000\nText\n", 'plausibility.final_end_gap']
+    ]
+    cases.each do |extension, content, code|
+      with_validation_upload(content, extension) do |parameters|
+        assert_read_only_validation(parameters)
+        assert_response :ok
+        result = JSON.parse(response.body)
+        assert_equal true, result['valid']
+        assert_empty result['issues']
+        assert_equal [code, 'plausibility.replace_tape'], result['warnings'].pluck('code')
+        assert_equal '00:55:00.000', result['warnings'].first['params']['gap']
+        parameters[:transcript][:delete_existing] = 'false'
+        assert_read_only_validation(parameters)
+        assert_equal [code], JSON.parse(response.body)['warnings'].pluck('code')
       end
     end
   end

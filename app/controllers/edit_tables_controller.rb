@@ -21,15 +21,17 @@ class EditTablesController < ApplicationController
   end
 
   # Checks CSV rows and targets without importing them or sending email.
-  # @return [void] JSON validity and structured issues
+  # @return [void] JSON validity, blocking issues, and non-blocking warnings
   def validate
     options = prepare_upload
-    EditTableImport.new(
+    only_references = ActiveModel::Type::Boolean.new.cast(options[:only_references])
+    rows = EditTableImport.new(
       options[:interview], options[:file_path], options[:locale],
-      ActiveModel::Type::Boolean.new.cast(options[:only_references]),
+      only_references,
       contributions_attributes: options[:contributions_attributes]
     ).validate!
-    render json: { valid: true, issues: [] }
+    warnings = ImportPlausibilityWarnings.for_edit_table(options[:interview], rows, only_references: only_references)
+    render json: { valid: true, issues: [], warnings: warnings }
   rescue Timecode::ImportFormatError => e
     render json: { valid: false, issues: e.issues }, status: :unprocessable_entity
   rescue Roo::HeaderRowNotFoundError, CSV::MalformedCSVError
