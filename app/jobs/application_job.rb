@@ -19,6 +19,7 @@ class ApplicationJob < ActiveJob::Base
     AdminMailer.with(
       project: opts[:project],
       interview: opts[:interview],
+      tape_id: opts[:tape_id],
       receiver: opts[:user],
       type: job_type,
       file: opts[:file_path],
@@ -44,6 +45,7 @@ class ApplicationJob < ActiveJob::Base
     AdminMailer.with(
       project: opts[:project],
       interview: opts[:interview],
+      tape_id: opts[:tape_id],
       receiver: opts[:user],
       type: job_type,
       file: opts[:file_path],

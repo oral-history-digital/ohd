@@ -9,6 +9,9 @@
   <% if @interview %>
     <li>Interview-ID: <%= @interview.archive_id %></li>
   <% end %>
+  <% if @tape_number %>
+    <li>Band: <%= @tape_number %></li>
+  <% end %>
   <% if @filename %>
     <li>Dateiname: <%= @filename %></li>
   <% end %>
