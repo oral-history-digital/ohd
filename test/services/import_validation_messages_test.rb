@@ -52,6 +52,19 @@ class ImportValidationMessagesTest < ActiveSupport::TestCase
     assert_includes ImportValidationMessages.render([issue], :de), 'Erforderliche Spaltenüberschrift fehlt: Speaker / Sprecher.'
   end
 
+  test 'renders plausibility warnings with time values in English and German' do
+    require Rails.root.join('db/migrate/20261201140000_add_import_plausibility_translations').to_s
+    AddImportPlausibilityTranslations.new.up
+    warning = ImportValidation.issue('plausibility.final_start_gap', params: {
+      position: '00:05:00.000', tape_end: '01:00:00.000', gap: '00:55:00.000'
+    })
+    %i[en de].each do |locale|
+      message = ImportValidationMessages.render([warning], locale)
+      %w[00:05:00.000 01:00:00.000 00:55:00.000].each { |value| assert_includes message, value }
+      refute_includes message, '%{'
+    end
+  end
+
   test 'renders speaker-independent duplicate counts for uploads and existing transcripts' do
     require Rails.root.join('db/migrate/20261125120000_add_import_validation_translations').to_s
     %w[segment.ambiguous segment.duplicate_existing].each do |code|

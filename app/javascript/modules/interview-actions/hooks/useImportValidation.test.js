@@ -150,3 +150,23 @@ test('editing after a successful check requires a fresh check', async () => {
     expect(result.current.status).toBe('idle');
     expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+test('warnings keep a check valid and are cleared on edits', async () => {
+    const warnings = [
+        { code: 'plausibility.final_start_gap', params: {}, location: {} },
+    ];
+    fetch.mockResolvedValue({
+        status: 200,
+        json: async () => ({ valid: true, issues: [], warnings }),
+    });
+    const { result } = renderHook(() =>
+        useImportValidation('/adg/de', 'transcripts', prepare)
+    );
+    await act(async () => {
+        expect(await result.current.check({})).toBe(true);
+    });
+    expect(result.current.status).toBe('valid');
+    expect(result.current.warnings).toEqual(warnings);
+    act(() => result.current.reset());
+    expect(result.current.warnings).toEqual([]);
+});

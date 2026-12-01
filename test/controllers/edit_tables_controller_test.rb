@@ -47,7 +47,28 @@ class EditTablesControllerTest < ActionController::TestCase
       assert_read_only_validation(parameters, project)
     end
     assert_response :ok
-    assert_equal({ 'valid' => true, 'issues' => [] }, JSON.parse(response.body))
+    assert_equal({ 'valid' => true, 'issues' => [], 'warnings' => [] }, JSON.parse(response.body))
+  end
+
+  test 'full edit-table checks warn about partial tapes but references-only checks do not' do
+    with_validation_table('00:05:00.000') do |parameters, project|
+      interview = project.interviews.first
+      tape = interview.tapes.find_by!(number: 1)
+      tape.duration = 3600
+      tape.save!
+      tape.segments.create!(interview: interview, timecode: '00:05:00.000')
+      assert_read_only_validation(parameters, project)
+      assert_response :ok
+      result = JSON.parse(response.body)
+      assert_equal true, result['valid']
+      assert_empty result['issues']
+      assert_equal %w[plausibility.final_start_gap plausibility.replace_interview], result['warnings'].pluck('code')
+      assert_equal({ 'row' => 2, 'tape' => 1 }, result['warnings'].first['location'])
+      parameters[:edit_table][:only_references] = 'true'
+      assert_read_only_validation(parameters, project)
+      assert_response :ok
+      assert_empty JSON.parse(response.body)['warnings']
+    end
   end
 
   test 'pre-check returns timestamp issues with row locations' do
