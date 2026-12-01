@@ -34,6 +34,59 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     assert_equal original_segments, @tape.segments.pluck(:id, :timecode)
   end
 
+  test 'final spreadsheet duration accepts the exact limit and rejects an extra millisecond' do
+    @tape.duration = 3600
+    @tape.save!
+    with_spreadsheet("00:43:20.010\t\tText\n") do |path|
+      ReadTranscriptFileJob.new.perform(
+        interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
+      )
+      assert_equal 999.99, @tape.segments.sole.reload.duration.to_f
+    end
+    with_spreadsheet("00:43:20.009\t\tText\n") do |path|
+      error = assert_raises(Timecode::ImportFormatError) do
+        TranscriptSpreadsheetImport.new(@tape, 'eng', delete_existing: true).validate!(path)
+      end
+      assert_equal 'duration.final_segment_too_long', error.issues.sole[:code]
+    end
+  end
+
+  test 'unknown tape duration does not trigger the final duration limit' do
+    @tape.duration = nil
+    @tape.save!
+    with_spreadsheet("00:05:00.000\t\tText\n") do |path|
+      rows = TranscriptSpreadsheetImport.new(@tape, 'eng', delete_existing: true).validate!(path)
+      assert_equal 1, rows.size
+    end
+  end
+
+  test 'emails an oversized final duration once and preserves existing segments during replacement' do
+    @tape.duration = 3600
+    @tape.save!
+    original = @tape.segments.pluck(:id, :timecode)
+    reported = []
+    render_codes = lambda do |issues, _locale|
+      reported.replace(issues)
+      issues.map { |issue| issue[:code] }.join("\n")
+    end
+    ImportValidationMessages.stub(:render, render_codes) do
+      with_spreadsheet("00:05:00.000\t\tText\n") do |path|
+        assert_difference 'ActionMailer::Base.deliveries.count', 1 do
+          ReadTranscriptFileJob.perform_now(
+            interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path,
+            filename: 'transcript.csv', user: @user, delete_existing: true
+          )
+        end
+      end
+    end
+    assert_equal original, @tape.segments.pluck(:id, :timecode)
+    assert_equal ['duration.final_segment_too_long'], reported.pluck(:code)
+    body = ActionMailer::Base.deliveries.last.text_part.decoded
+    assert_includes body, 'duration.final_segment_too_long'
+    refute_includes body, 'Mysql2::Error'
+    refute_includes body, 'transcript_spreadsheet_import.rb'
+  end
+
   test 'emails ODT timing errors once and preserves the transcript' do
     reported = []
     render_codes = lambda do |issues, _locale|
