@@ -90,6 +90,8 @@ group :test do
   gem 'json_schemer', '~> 2.0'
   gem 'capybara'
   gem 'database_cleaner'
+  # The test suite uses minitest/mock, which was removed in Minitest 6.
+  gem 'minitest', '~> 5.0'
   gem 'minitest-retry'
   gem 'spork' # faster tests
   gem 'pdf-inspector', require: "pdf/inspector"
