@@ -25,7 +25,7 @@ module ApiContract
             Supports extensionless and .json requests. Unsupported profiles return 400.
             Other unrecognized query parameters are ignored.
           TEXT
-          parameter name: :locale, in: :query, schema: { type: :string, enum: %w[en de ru el es uk ar tr] },
+          parameter name: :locale, in: :query, schema: { type: :string, enum: %w[en de ru el es uk ar tr nl] },
             description: 'Defaults to the current request locale. Empty or unsupported values return 400; independent of project available_locales.'
           parameter name: :profile, in: :query, schema: { type: :string, enum: %w[display edit], default: 'display' },
             description: 'Display requires show permission; edit requires update permission, including for public projects. Omitted profile means display.'
