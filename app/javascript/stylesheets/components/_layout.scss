@@ -40,12 +40,13 @@
   }
 }
 
-.is-logged-in.is-interview-page .Layout-page {
+// Interview pages without a media player, such as the anonymized preview,
+// keep the default page padding.
+.is-logged-in.is-interview-page:has(.Layout-mediaPlayer) .Layout-page {
   padding: 0;
 }
 
-.Layout:not(.sidebar-is-visible):not(.is-interview-page.is-logged-in)
-  > .Layout-page {
+.Layout:not(.sidebar-is-visible) > .Layout-page:not(:has(.Layout-mediaPlayer)) {
   @include screen-xl {
     width: min(100%, var(--layout-main-max-width));
     margin-left: auto;
@@ -131,7 +132,10 @@
     );
   }
 }
-.Layout.sidebar-is-visible.is-interview-page.is-logged-in > .Layout-page {
+.Layout.sidebar-is-visible.is-interview-page.is-logged-in:has(
+    .Layout-mediaPlayer
+  )
+  > .Layout-page {
   padding: 0;
 
   @include screen-xl {
@@ -187,7 +191,9 @@
   }
 }
 
-.Layout.is-sticky.sidebar-is-visible.is-interview-page.is-logged-in {
+.Layout.is-sticky.sidebar-is-visible.is-interview-page.is-logged-in:has(
+    .Layout-mediaPlayer
+  ) {
   @include screen-xl {
     .Layout-page {
       width: calc(100% - var(--layout-sidebar-width-xl));
