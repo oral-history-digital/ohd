@@ -97,6 +97,13 @@ test('checks the CSV and switch values before queueing and shows modal success',
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.click(
         within(dialog).getByRole('button', {
+            name: 'import_validation.check_file',
+        })
+    );
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
+    fireEvent.click(
+        within(dialog).getByRole('button', {
             name: 'edit.upload_edit_table.title',
         })
     );
@@ -159,7 +166,7 @@ test('shows validation issues, clears them on edits, and retries on submit', asy
         }),
     });
     const submit = within(dialog).getByRole('button', {
-        name: 'edit.upload_edit_table.title',
+        name: 'import_validation.check_file',
     });
     fireEvent.click(submit);
     expect(
@@ -173,6 +180,13 @@ test('shows validation issues, clears them on edits, and retries on submit', asy
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(submit);
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'edit.upload_edit_table.title',
+        })
+    );
     await waitFor(() => expect(submitData).toHaveBeenCalledTimes(1));
     expect(fetch).toHaveBeenCalledTimes(2);
 });
@@ -180,6 +194,13 @@ test('shows validation issues, clears them on edits, and retries on submit', asy
 test('keeps the form after a queue error and resets it when reopened', async () => {
     const submitData = jest.fn();
     const dialog = openForm(submitData);
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'import_validation.check_file',
+        })
+    );
+    await screen.findByText('import_validation.valid');
+    expect(submitData).not.toHaveBeenCalled();
     fireEvent.click(
         within(dialog).getByRole('button', {
             name: 'edit.upload_edit_table.title',
@@ -214,7 +235,7 @@ test('blocks duplicate submissions and cancels obsolete checks when closed', asy
             })
     );
     const submit = within(dialog).getByRole('button', {
-        name: 'edit.upload_edit_table.title',
+        name: 'import_validation.check_file',
     });
     fireEvent.click(submit);
     expect(submit).toBeDisabled();

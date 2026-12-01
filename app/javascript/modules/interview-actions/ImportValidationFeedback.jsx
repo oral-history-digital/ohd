@@ -44,9 +44,15 @@ export default function ImportValidationFeedback({ status, issues }) {
     return (
         <InlineNotification
             className="ImportValidationFeedback"
-            variant={status === 'checking' ? 'info' : 'error'}
+            variant={
+                status === 'valid'
+                    ? 'success'
+                    : status === 'checking'
+                      ? 'info'
+                      : 'error'
+            }
             title={t(`import_validation.${status}`)}
-            role={status === 'checking' ? 'status' : 'alert'}
+            role={['checking', 'valid'].includes(status) ? 'status' : 'alert'}
             isClosable={false}
             description={
                 issues.length > 0 ? (
