@@ -8,6 +8,9 @@ Sie haben im Portal "<%= @project_name %>" folgenden Arbeitsschritt vorgenommen:
   <% if @interview %>
   - Interview-ID: <%= @interview.archive_id %>
   <% end %>
+  <% if @tape_number %>
+  - Band: <%= @tape_number %>
+  <% end %>
   <% if @filename %>
   - Dateiname <%= @filename %>
   <% end %>
@@ -17,8 +20,10 @@ Sie haben im Portal "<%= @project_name %>" folgenden Arbeitsschritt vorgenommen:
 
 <% if @error %>
   Es gab folgende Fehlermeldung:
-  <%= @error.message %>
-  <%= @error.backtrace[0..5] %>
+  <%= @import_error_message || @error.message %>
+  <% unless @error.is_a?(Timecode::ImportFormatError) %>
+    <%= @error.backtrace[0..5] %>
+  <% end %>
 <% else %>
   Bitte prüfen Sie Vollständigkeit und Korrektheit der importierten Daten.
 <% end %>

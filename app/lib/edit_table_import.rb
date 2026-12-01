@@ -1,39 +1,72 @@
+# frozen_string_literal: true
+
+# Validates edit-table CSV rows and imports transcript data or references in one transaction.
 class EditTableImport
-
   attr_accessor :file_path, :sheet, :interview, :contributions,
-    :original_locale, :only_references, :locale
+                :original_locale, :only_references, :locale
 
-  def initialize(interview, file_path, locale, only_references=false)
+  # @param interview [Interview] Authorized destination interview
+  # @param file_path [String] Uploaded CSV path
+  # @param locale [String] Header language
+  # @param only_references [Boolean] Whether to update existing segment references
+  # @param options [Hash] Contribution updates
+  def initialize(interview, file_path, locale, only_references = false, **options)
     @interview = interview
     @contributions = @interview.contributions_hash
     @original_locale = @interview.alpha3
     @file_path = file_path
     @locale = locale
     @only_references = only_references
+    @options = options
     @sheet = parse_sheet
   end
 
   def parse_sheet
     csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS })
-    if csv.first.length == 1
-      csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS.merge(col_sep: ";") })
+    csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS.merge(col_sep: ';') }) if csv.first.length == 1
+
+    ImportValidation.parse_table(csv.sheet('default'), headers: interview.edit_table_headers(locale))
+  end
+
+  # Validates every row before applying the table in one transaction.
+  # @return [void]
+  # @raise [Timecode::ImportFormatError] If timestamps or target segments are invalid
+  def process
+    # Combine indexing requests and enqueue them only after the import commits.
+    RefreshSearchIndexJob.batch do
+      interview.with_lock(requires_new: true) do
+        validate!
+        (@options[:contributions_attributes] || {}).each_value do |attributes|
+          interview.contributions.find(attributes[:id]).update!(speaker_designation: attributes[:speaker_designation])
+        end
+        unless only_references
+          interview.tapes.each(&:destroy!)
+          interview.find_or_create_tapes(sheet.map { |row| row[:tape_number].to_i }.max)
+        end
+        import_rows
+        interview.touch
+      end
     end
+  end
 
-    sheet = csv.sheet('default').parse(interview.edit_table_headers(locale))
-
-    unless only_references
-      interview.tapes.destroy_all
-      interview.find_or_create_tapes(csv.cell(csv.last_row, 1).to_i)
+  # Checks the table and references-only targets without writing to the database.
+  #
+  # @return [Array<Hash>] Validated table rows
+  # @raise [Timecode::ImportFormatError] If timestamps or targets are invalid
+  def validate!
+    self.sheet = parse_sheet
+    proposed = TranscriptImportContributions.resolve(interview, @options[:contributions_attributes])
+    self.contributions = proposed.each_with_object({}) do |contribution, result|
+      result[contribution.person_id] = contribution.speaker_designation if contribution.speaker_designation
     end
-
+    validate_rows!
     sheet
   end
 
-  def process
-    sheet.each_with_index do |row, index|
-      unless row[:timecode] =~ /^\d{2}:\d{2}:\d{2}.\d{3}$/
-        raise "Timecode has to be in the format HH:MM:SS.mmm, but '#{row[:timecode]}' in line #{index+2} is not. Please correct the timecode and try again."
-      end
+  # Writes prevalidated rows and raises on failed writes.
+  # @return [void]
+  def import_rows
+    sheet.each do |row|
       unless only_references
         speaker_id = contributions.key(row[:speaker_designation])
 
@@ -62,12 +95,12 @@ class EditTableImport
           translations_attributes: translations_attributes
         )
         segment.update_has_heading
+        segment.save!
         create_annotations(row, interview, segment)
       else
-        segment = interview.tapes.where(number: row[:tape_number]).first.
-          segments.where(timecode: row[:timecode]).first
+        segment = row[:segment]
         interview.project.available_locales.map{|l| ISO_639.find(l).alpha3}.each do |locale|
-          segment.update(
+          segment.update!(
             mainheading: row["mainheading_#{locale}".to_sym],
             subheading: row["subheading_#{locale}".to_sym],
             locale: locale,
@@ -79,11 +112,65 @@ class EditTableImport
     end
   end
 
+  # Checks timestamps and resolves references-only rows within this interview.
+  # @return [void]
+  # @raise [Timecode::ImportFormatError] If any row is invalid or ambiguous
+  def validate_rows!
+    errors = []
+    errors << ImportValidation.issue('edit_table.empty') if sheet.empty?
+
+    previous = {}
+    parsed_rows = []
+    sheet.each_with_index do |row, index|
+      location = { row: index + 2, tape: row[:tape_number], field: 'timecode' }
+      raw = row[:timecode]
+
+      # Validate timecodes
+      begin
+        row[:timecode] = Timecode.parse_import(raw.is_a?(String) ? raw.strip : raw)
+      rescue Timecode::ImportFormatError => e
+        errors.concat(ImportValidation.contextualize(e.issues, value: raw, location: location))
+        next
+      end
+
+      # Validate tape number
+      number = row[:tape_number].to_s
+      unless /\A[1-9][0-9]*\z/.match?(number)
+        errors << ImportValidation.issue('tape.invalid_number', params: { value: row[:tape_number] }, location: location.merge(field: 'tape_number'))
+        next
+      end
+
+      timecode = row[:timecode]
+      parsed_rows << row.merge(original: raw, location: location)
+      # Compare by length first, then by digits, which handles hours above 99.
+      if previous[number] && ([timecode.length, timecode] <=> [previous[number].length, previous[number]]).negative?
+        errors << ImportValidation.issue('timecode.out_of_order', params: { value: raw, previous: previous[number] }, location: location)
+      end
+
+      previous[number] = timecode
+      next unless only_references
+
+      # References-only updates must identify one segment by tape and timecode alone.
+      tape = interview.tapes.find_by(number: number)
+      matches = tape ? tape.segments.where(timecode: timecode).to_a : []
+      if matches.one?
+        row[:segment] = matches.first
+      elsif matches.size > 1
+        errors << ImportValidation.issue('segment.duplicate_existing',
+          params: { value: raw, count: matches.size, timecode: timecode }, location: location)
+      else
+        errors << ImportValidation.issue('segment.not_unique', params: { value: raw }, location: location)
+      end
+    end
+    errors.concat(ImportValidation.duplicate_timecode_issues(parsed_rows))
+    raise Timecode::ImportFormatError.new(errors) if errors.any?
+  end
+
   def create_references(row, interview, ref_object)
     row[:registry_references] && row[:registry_references].split('#').each do |registry_entry_id|
-      registry_entry = RegistryEntry.find(registry_entry_id) rescue nil
+      registry_entry = interview.project.registry_entries.find_by(id: registry_entry_id)
       if registry_entry
-        RegistryReference.create(
+        RegistryReference.create!(
           registry_entry_id: registry_entry_id,
           ref_object_id: ref_object.id,
           ref_object_type: ref_object.class.name,
@@ -117,7 +204,7 @@ class EditTableImport
           }
         end
 
-        Annotation.create(
+        Annotation.create!(
           segment_id: segment.id,
           interview_id: interview.id,
           workflow_state: "public",

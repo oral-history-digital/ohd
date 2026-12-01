@@ -1,3 +1,6 @@
+# frozen_string_literal: true
+
+# Authorizes transcript pre-checks, queued imports, and translation removal.
 class TranscriptsController < ApplicationController
   def new
     authorize :upload, :new?
@@ -8,42 +11,49 @@ class TranscriptsController < ApplicationController
   end
 
   def create
-    raise ActiveRecord::RecordNotFound unless current_project
+    job_options = prepare_upload
+    return unless job_options
 
-    interview = current_project.interviews.find_by!(archive_id: transcript_params[:archive_id])
-    authorize interview, :upload_transcript?
-    tape = interview.tapes.find_by!(number: transcript_params[:tape_number])
-    file = params.require(:transcript).require(:data)
-    unless file.is_a?(ActionDispatch::Http::UploadedFile)
-      raise ActionController::BadRequest, 'Expected a transcript file'
-    end
-
-    locale = Language.find(transcript_params[:transcript_language_id]).code
-    file_path = create_tmp_file(file)
-
-    update_tape_durations_and_time_shifts(interview) if transcript_params[:tape_durations]
-    tape.segments.destroy_all if transcript_params[:delete_existing]
-
-    update_contributions(interview, transcript_params[:contributions_attributes])
-
-    ReadTranscriptFileJob.perform_later({
-      interview: interview,
-      file_path: file_path,
-      tape_id: tape.id,
-      locale: locale,
-      user: current_user,
-      update_only_speakers: transcript_params[:update_only_speakers],
-    })
+    ReadTranscriptFileJob.perform_later(job_options)
 
     respond_to do |format|
       format.json do
         render json: {
           msg: "processing",
-          id: file.original_filename,
+          id: job_options[:filename],
           data_type: 'uploads'
         }, status: :ok
       end
     end
+  end
+
+  # Checks an upload synchronously without importing it or sending email.
+  # @return [void] JSON validity, blocking issues, and non-blocking warnings
+  def validate
+    options = prepare_upload
+    return unless options
+
+    warnings = TranscriptImportValidation.new(options).validate!
+    render json: { valid: true, issues: [], warnings: warnings }
+  rescue Timecode::ImportFormatError => e
+    render json: { valid: false, issues: e.issues }, status: :unprocessable_entity
+  rescue Roo::HeaderRowNotFoundError, CSV::MalformedCSVError
+    render json: { valid: false, issues: [ImportValidation.issue('file.invalid_structure')] }, status: :unprocessable_entity
+  ensure
+    FileUtils.rm_f(options[:file_path]) if options
+  end
+
+  # Reads file speaker labels before a tape, language, or mapping has been selected.
+  # @return [void] JSON labels, or a structured table-reading error
+  def speakers
+    options = prepare_upload(speakers_only: true)
+    render json: { speakers: ImportSpeakerLabels.new(options).call }
+  rescue Timecode::ImportFormatError => e
+    render json: { issues: e.issues }, status: :unprocessable_entity
+  rescue Roo::HeaderRowNotFoundError, CSV::MalformedCSVError
+    render json: { issues: [ImportValidation.issue('file.invalid_structure')] }, status: :unprocessable_entity
+  ensure
+    FileUtils.rm_f(options[:file_path]) if options
   end
 
   def destroy
@@ -71,9 +81,68 @@ class TranscriptsController < ApplicationController
 
   private
 
+  # Authorizes the destination and prepares identical settings for import and pre-check.
+  # @param speakers_only [Boolean] Skip import settings when only reading file speaker labels
+  # @return [Hash, nil] Job options, or nil after rendering an invalid language response
+  # @raise [ActiveRecord::RecordNotFound] If the interview or tape is outside the destination
+  # @raise [ActionController::BadRequest] If no uploaded file was supplied
+  # @raise [Timecode::ImportFormatError] If the pre-check language is neither primary nor an assigned translation
+  def prepare_upload(speakers_only: false)
+    raise ActiveRecord::RecordNotFound unless current_project
+
+    interview = current_project.interviews.find_by!(archive_id: transcript_params[:archive_id])
+    authorize interview, :upload_transcript?
+    file = params.require(:transcript).require(:data)
+    unless file.is_a?(ActionDispatch::Http::UploadedFile)
+      raise ActionController::BadRequest, 'Expected a transcript file'
+    end
+
+    extension = File.extname(file.original_filename).downcase
+    if speakers_only
+      return { interview: interview, file_path: create_transcript_tmp_file(file, extension) }
+    end
+
+    tape = interview.tapes.find_by!(number: transcript_params[:tape_number])
+
+    language = interview.find_transcript_language(transcript_params[:transcript_language_id])
+    unless language
+      if action_name == 'validate'
+        raise Timecode::ImportFormatError.new(ImportValidation.issue(
+          'language.not_assigned', location: { field: 'transcript_language_id' }
+        ))
+      end
+      render json: {
+        errors: { transcript_language_id: ['Choose the primary interview language or an assigned translation language.'] }
+      }, status: :unprocessable_entity
+      return
+    end
+
+    locale = language.code
+    file_path = create_transcript_tmp_file(file, extension)
+    import_options = {
+      filename: file.original_filename,
+      delete_existing: transcript_params[:delete_existing],
+      frame_rate: transcript_params[:timecode_frame_rate],
+      tape_durations: transcript_params[:tape_durations],
+      time_shifts: transcript_params[:time_shifts],
+      contributions_attributes: transcript_params[:contributions_attributes]&.to_h
+    }
+
+    {
+      interview: interview,
+      file_path: file_path,
+      tape_id: tape.id,
+      locale: locale,
+      user: current_user,
+      update_only_speakers: transcript_params[:update_only_speakers],
+      **import_options
+    }
+  end
+
   def transcript_params
-    params.require(:transcript).
-      permit(
+    @transcript_params ||= params
+      .require(:transcript)
+      .permit(
         :archive_id,
         :transcript_language_id,
         :transcript_locale,
@@ -82,20 +151,22 @@ class TranscriptsController < ApplicationController
         :time_shifts,
         :delete_existing,
         :update_only_speakers,
+        :timecode_frame_rate,
         contributions_attributes: [:id, :person_id, :contribution_type_id, :speaker_designation]
-    )
+      )
   end
 
-  def update_tape_durations_and_time_shifts(interview)
-    tape_durations = transcript_params[:tape_durations].split(',').map{|t| Timecode.new(t).time}
-    time_shifts = transcript_params[:time_shifts] ? transcript_params[:time_shifts].split(',').map{|t| Timecode.new(t).time} : tape_durations.map{|t| 0}
-
-    tape_durations.each_with_index do |tape_duration, index|
-      tape_number = (!transcript_params[:tape_number].blank? && transcript_params[:tape_number].to_i) || index + 1
-      tape_media_id = [interview.archive_id, format('%02d', interview.tapes.count), format('%02d', tape_number)].join('_')
-      tape = Tape.find_or_create_by media_id: tape_media_id, interview_id: interview.id
-      tape.update duration: tape_duration, time_shift: time_shifts[index]
-    end
+  # Copies an upload to a unique path so queued jobs can share a filename.
+  #
+  # @param file [ActionDispatch::Http::UploadedFile] Transcript upload
+  # @param extension [String] File extension used by the reader
+  # @return [String] Path to the closed temporary file
+  def create_transcript_tmp_file(file, extension)
+    temporary = Tempfile.create(['transcript-', extension], Rails.root.join('tmp'), binmode: true)
+    IO.copy_stream(file.tempfile, temporary)
+    temporary.path
+  ensure
+    temporary&.close
   end
 
 end
