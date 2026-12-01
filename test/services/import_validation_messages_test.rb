@@ -43,6 +43,15 @@ class ImportValidationMessagesTest < ActiveSupport::TestCase
     assert_includes message, "\nFrame limit: 23 at 24 fps."
   end
 
+  test 'renders missing header diagnostics in English and German' do
+    require Rails.root.join('db/migrate/20261201120000_add_import_header_validation_translations').to_s
+    AddImportHeaderValidationTranslations.new.up
+    issue = ImportValidation.issue('file.missing_header', params: { column: 'Speaker / Sprecher' })
+
+    assert_includes ImportValidationMessages.render([issue], :en), 'Required column heading missing: Speaker / Sprecher.'
+    assert_includes ImportValidationMessages.render([issue], :de), 'Erforderliche Spaltenüberschrift fehlt: Speaker / Sprecher.'
+  end
+
   test 'renders speaker-independent duplicate counts for uploads and existing transcripts' do
     require Rails.root.join('db/migrate/20261125120000_add_import_validation_translations').to_s
     %w[segment.ambiguous segment.duplicate_existing].each do |code|

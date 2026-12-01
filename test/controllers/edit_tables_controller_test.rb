@@ -114,7 +114,9 @@ class EditTablesControllerTest < ActionController::TestCase
       parameters[:edit_table][:data] = fixture_file_upload(Rails.root.join('test/files/transcript_de.csv'), 'text/csv')
       assert_read_only_validation(parameters, project)
       assert_response :unprocessable_entity
-      assert_equal 'file.invalid_structure', JSON.parse(response.body)['issues'].first['code']
+      issues = JSON.parse(response.body).fetch('issues')
+      assert issues.all? { |issue| issue['code'] == 'file.missing_header' }
+      assert_includes issues.map { |issue| issue['params']['column'] }, project.interviews.first.edit_table_headers(:en)[:tape_number]
     end
   end
 
