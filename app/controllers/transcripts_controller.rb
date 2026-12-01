@@ -48,6 +48,8 @@ class TranscriptsController < ApplicationController
   def speakers
     options = prepare_upload(speakers_only: true)
     render json: { speakers: ImportSpeakerLabels.new(options).call }
+  rescue Timecode::ImportFormatError => e
+    render json: { issues: e.issues }, status: :unprocessable_entity
   rescue Roo::HeaderRowNotFoundError, CSV::MalformedCSVError
     render json: { issues: [ImportValidation.issue('file.invalid_structure')] }, status: :unprocessable_entity
   ensure

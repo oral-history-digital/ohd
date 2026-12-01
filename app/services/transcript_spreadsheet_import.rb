@@ -7,6 +7,12 @@ class TranscriptSpreadsheetImport
     speaker: /^Speaker|Sprecher$/i
   }.freeze
 
+  HEADER_LABELS = {
+    timecode: 'Timecode / In',
+    transcript: 'Transkript / Transcript / Translation / Übersetzung',
+    speaker: 'Speaker / Sprecher'
+  }.freeze
+
   # @param tape [Tape] Tape scoped to the upload's interview
   # @param locale [String] Transcript locale
   # @param options [Hash] Format, replacement, and speaker settings
@@ -58,7 +64,9 @@ class TranscriptSpreadsheetImport
     errors = []
     previous = nil
     workbook.each_with_pagename do |name, sheet|
-      sheet.parse(HEADERS).each.with_index(sheet.header_line + 1) do |row, line|
+      context = workbook.is_a?(Roo::CSV) ? {} : { sheet: name }
+      parsed = ImportValidation.parse_table(sheet, headers: HEADERS, labels: HEADER_LABELS, location: context)
+      parsed.each.with_index(sheet.header_line + 1) do |row, line|
         location = { row: line, field: 'timecode' }
         location[:sheet] = name unless workbook.is_a?(Roo::CSV)
         raw = row[:timecode]

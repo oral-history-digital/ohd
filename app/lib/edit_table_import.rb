@@ -25,7 +25,7 @@ class EditTableImport
     csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS })
     csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS.merge(col_sep: ';') }) if csv.first.length == 1
 
-    csv.sheet('default').parse(interview.edit_table_headers(locale))
+    ImportValidation.parse_table(csv.sheet('default'), headers: interview.edit_table_headers(locale))
   end
 
   # Validates every row before applying the table in one transaction.
