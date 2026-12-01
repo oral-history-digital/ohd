@@ -38,6 +38,6 @@
   }
 }
 
-.Layout.is-logged-in.is-interview-page .SiteHeader {
+.Layout.is-logged-in.is-interview-page:has(.Layout-mediaPlayer) .SiteHeader {
   padding-left: $base-unit;
 }
