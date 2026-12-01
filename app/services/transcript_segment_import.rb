@@ -22,15 +22,12 @@ class TranscriptSegmentImport
       speakers = @interview.contributions.reload.select { |contribution| contribution.speaker_designation.present? }
       speakers_by_designation = speakers.group_by(&:speaker_designation)
       rows.each do |row|
-        row[:speaker_ids] = speakers_by_designation.fetch(row[:speaker], []).map(&:person_id).uniq
-        row[:speaker_id] = row[:speaker_ids].first
+        row[:speaker_id] = speakers_by_designation.fetch(row[:speaker], []).first&.person_id
       end
 
-      if @options[:delete_existing]
-        @tape.segments.each(&:destroy!)
-      else
-        match_segments(rows)
-      end
+      # Validate file timestamps before replacement can delete any existing segments.
+      match_segments(rows)
+      @tape.segments.each(&:destroy!) if @options[:delete_existing]
 
       rows.each do |row|
         speaker_id = row[:speaker_id]
@@ -53,35 +50,35 @@ class TranscriptSegmentImport
 
   private
 
-  # Resolves update targets by timecode, using the speaker when a start time is shared.
-  #
-  # @param rows [Array<Hash>] Parsed rows with candidate speaker IDs
+  # Requires unique upload timestamps and resolves existing targets by timecode alone.
+  # Replacement ignores stored duplicates but still rejects duplicate upload rows.
+  # @param rows [Array<Hash>] Parsed rows with resolved speakers and source locations
   # @return [void]
-  # @raise [Timecode::ImportFormatError] If a row cannot identify a unique segment
+  # @raise [Timecode::ImportFormatError] If a timestamp repeats in the upload or stored tape
   def match_segments(rows)
     by_timecode = rows.group_by { |row| row[:timecode] }
-    existing = @tape.segments.where(interview_id: @interview.id, timecode: by_timecode.keys).group_by(&:timecode)
+    existing = if @options[:delete_existing]
+                 {}
+               else
+                 @tape.segments.where(interview_id: @interview.id, timecode: by_timecode.keys).group_by(&:timecode)
+               end
     errors = []
+    guidance = 'Timecodes must be different, even when speakers talk simultaneously. ' \
+               'Please adjust one of the identical timecodes by a few milliseconds.'
 
     by_timecode.each do |timecode, matching_rows|
       candidates = existing.fetch(timecode, [])
-      if matching_rows.one? && candidates.size <= 1
-        matching_rows.first[:segment] = candidates.first
-        next
-      end
-
-      rows_per_speaker = matching_rows.map { |row| row[:speaker_id] }.tally
-      candidates_by_speaker = candidates.group_by(&:speaker_id)
-      matching_rows.each do |row|
-        speaker_id = row[:speaker_id]
-        matches = candidates_by_speaker.fetch(speaker_id, [])
-        if row[:speaker_ids].one? && speaker_id && rows_per_speaker[speaker_id] == 1 &&
-           (candidates.empty? || matches.one?)
-          row[:segment] = matches.first
-        else
-          errors << "#{row[:location]}: timecode #{row[:original]} is shared. " \
-                    'Use a recognized speaker designation that identifies a single segment and appears once at this timecode in the file.'
+      if matching_rows.size > 1
+        matching_rows.each do |row|
+          errors << "#{row[:location]}: timecode #{row[:original]} occurs #{matching_rows.size} times " \
+                    "in the uploaded file for this tape. #{guidance}"
         end
+      elsif candidates.size > 1
+        row = matching_rows.first
+        errors << "#{row[:location]}: the existing transcript contains #{candidates.size} segments " \
+                  "with timecode #{timecode} for this tape. #{guidance}"
+      else
+        matching_rows.first[:segment] = candidates.first
       end
     end
 

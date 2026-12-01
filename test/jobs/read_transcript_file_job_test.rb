@@ -62,50 +62,89 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     refute_includes email.text_part.decoded, 'transcript_spreadsheet_import.rb'
   end
 
-  test 'replaces a transcript with separate segments for rows that share a timecode' do
-    with_spreadsheet("00:00:01.000\t\tFirst\n00:00:01.000\t\tSecond\n") do |path|
+  test 'rejects repeated upload timestamps regardless of speaker even during replacement' do
+    first_speaker, second_speaker = @interview.contributions.order(:id).to_a
+    first_speaker.update!(speaker_designation: 'IP_MH')
+    second_speaker.update!(speaker_designation: 'INT_NM')
+    original = @tape.segments.pluck(:id, :timecode, :speaker_id)
+
+    [false, true].each do |replace|
+      [%w[IP_MH INT_NM], ['', '']].each do |labels|
+        with_spreadsheet("00:00:01.000\t#{labels[0]}\tFirst\n 00:00:01.000 \t#{labels[1]}\tSecond\n") do |path|
+          error = assert_raises(Timecode::ImportFormatError) do
+            ReadTranscriptFileJob.new.perform(
+              interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path,
+              delete_existing: replace, trim_timecodes: true
+            )
+          end
+          assert_includes error.message, 'row 2'
+          assert_includes error.message, 'row 3'
+          assert_equal 2, error.message.scan('occurs 2 times').size
+          assert_includes error.message, 'Timecodes must be different'
+        end
+        assert_equal original, @tape.segments.pluck(:id, :timecode, :speaker_id)
+      end
+    end
+  end
+
+  test 'rejects stored duplicate timestamps regardless of speaker' do
+    first_speaker, second_speaker = @interview.contributions.order(:id).to_a
+    first_speaker.update!(speaker_designation: 'IP_MH')
+    pairs = [
+      [first_speaker.person_id, first_speaker.person_id],
+      [first_speaker.person_id, second_speaker.person_id],
+      [nil, nil],
+      [nil, first_speaker.person_id]
+    ]
+    pairs.each_with_index do |speakers, index|
+      timecode = format('00:31:%02d.000', index)
+      speakers.each { |speaker_id| @tape.segments.create!(interview: @interview, timecode: timecode, speaker_id: speaker_id) }
+      ['', 'IP_MH'].each do |label|
+        with_spreadsheet("#{timecode}\t#{label}\tText\n") do |path|
+          error = assert_raises(Timecode::ImportFormatError) do
+            ReadTranscriptFileJob.new.perform(interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path)
+          end
+          assert_includes error.message, "existing transcript contains 2 segments with timecode #{timecode}"
+        end
+      end
+    end
+  end
+
+  test 'replacement accepts unique file timestamps despite stored duplicates' do
+    2.times { @tape.segments.create!(interview: @interview, timecode: '00:31:15.000') }
+    with_spreadsheet("00:31:15.000\t\tFirst\n00:31:15.001\t\tSecond\n") do |path|
       ReadTranscriptFileJob.new.perform(
         interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
       )
     end
-
-    segments = @tape.segments.reorder(:id)
-    assert_equal %w[00:00:01.000 00:00:01.000], segments.pluck(:timecode)
-    assert_equal %w[First Second], segments.map { |segment| segment.text('eng') }
+    assert_equal %w[00:31:15.000 00:31:15.001], @tape.segments.order(:timecode).pluck(:timecode)
   end
 
-  test 'updates segments with the same timecode by matching their speakers' do
-    first_speaker, second_speaker = @interview.contributions.order(:id).to_a
-    first_speaker.update!(speaker_designation: 'IP_MH')
-    second_speaker.update!(speaker_designation: 'INT_NM')
-    first = @tape.segments.first
-    first.update!(timecode: '00:31:15.000', speaker_id: first_speaker.person_id)
-    second = @tape.segments.create!(
-      interview: @interview, timecode: first.timecode, speaker_id: second_speaker.person_id
-    )
-
-    with_spreadsheet("00:31:15.000\tINT_NM\tSecond speaker\n00:31:15.000\tIP_MH\tFirst speaker\n") do |path|
-      assert_no_difference 'Segment.count' do
-        ReadTranscriptFileJob.new.perform(
-          interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path
-        )
-      end
+  test 'matching ignores identical timestamps on a different tape' do
+    timecode = '00:31:15.000'
+    target = @tape.segments.create!(interview: @interview, timecode: timecode)
+    other = @interview.tapes.create!(number: @interview.tapes.maximum(:number).to_i + 1,
+                                   media_id: "#{@interview.archive_id}_99_99")
+    other.segments.create!(interview: @interview, timecode: timecode)
+    with_spreadsheet("#{timecode}\t\tUpdated\n") do |path|
+      ReadTranscriptFileJob.new.perform(interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path)
     end
-
-    assert_equal 'First speaker', first.reload.text('eng')
-    assert_equal 'Second speaker', second.reload.text('eng')
+    assert_equal 'Updated', target.reload.text('eng')
   end
 
-  test 'rejects shared timecodes without identifiable speakers in update mode' do
-    with_spreadsheet("00:00:01.000\t\tFirst\n 00:00:01.000 \t\tSecond\n") do |path|
-      error = assert_raises(Timecode::ImportFormatError) do
-        ReadTranscriptFileJob.new.perform(
-          interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, trim_timecodes: true
-        )
+  test 'rejects duplicate subtitle timestamps during replacement' do
+    {
+      '.vtt' => "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v FIRST> Text\n\n00:00:01.000 --> 00:00:03.000\n<v SECOND> Text\n",
+      '.srt' => "1\n00:00:01,000 --> 00:00:02,000\nText\n\n2\n00:00:01,000 --> 00:00:03,000\nText\n"
+    }.each do |extension, content|
+      with_upload(content, extension) do |path|
+        error = assert_raises(Timecode::ImportFormatError) do
+          ReadTranscriptFileJob.new.perform(
+            interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
+          )
+        end
+        assert_includes error.message, 'occurs 2 times'
       end
-      assert_includes error.message, 'row 2'
-      assert_includes error.message, 'row 3'
-      assert_includes error.message, 'recognized speaker designation'
     end
   end
 

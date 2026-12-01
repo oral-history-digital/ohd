@@ -106,6 +106,7 @@ class EditTableImport
     errors = []
     errors << 'The edit table has no rows. Add at least one row and upload it again.' if sheet.empty?
     previous = {}
+    parsed_rows = []
     sheet.each_with_index do |row, index|
       location = "Row #{index + 2}, tape #{row[:tape_number].inspect}"
       raw = row[:timecode]
@@ -121,6 +122,7 @@ class EditTableImport
         next
       end
       timecode = row[:timecode]
+      parsed_rows << { tape: number, timecode: timecode, location: location }
       # Compare by length first, then by digits, which handles hours above 99.
       if previous[number] && ([timecode.length, timecode] <=> [previous[number].length, previous[number]]).negative?
         errors << "#{location}: Timecode #{timecode} cannot be earlier than #{previous[number]}."
@@ -128,17 +130,22 @@ class EditTableImport
       previous[number] = timecode
       next unless only_references
 
-      # Handle references-only rows by finding the unique segment for this tape, timecode, and speaker designation.
+      # References-only rows must identify a segment by tape and timecode alone.
       tape = interview.tapes.find_by(number: number)
       matches = tape ? tape.segments.where(timecode: timecode).to_a : []
-      if matches.size > 1
-        speaker_id = contributions.key(row[:speaker_designation])
-        matches = speaker_id ? matches.select { |segment| segment.speaker_id == speaker_id } : []
-      end
       if matches.one?
         row[:segment] = matches.first
       else
-        errors << "#{location}: Timecode #{timecode} must identify one existing segment. Check the tape, timecode, and speaker designation."
+        errors << "#{location}: Timecode #{timecode} must identify one existing segment. Check the tape and timecode."
+      end
+    end
+    parsed_rows.group_by { |row| [row[:tape], row[:timecode]] }.each_value do |matching_rows|
+      next if matching_rows.one?
+
+      matching_rows.each do |row|
+        errors << "#{row[:location]}: timecode #{row[:timecode]} occurs #{matching_rows.size} times " \
+                  'in the uploaded file for this tape. Timecodes must be different, even when speakers talk simultaneously. ' \
+                  'Please adjust one of the identical timecodes by a few milliseconds.'
       end
     end
     raise Timecode::ImportFormatError, errors.join("\n") if errors.any?
