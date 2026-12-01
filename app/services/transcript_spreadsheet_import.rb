@@ -48,6 +48,7 @@ class TranscriptSpreadsheetImport
   private
 
   # Trims surrounding whitespace, then parses and checks each worksheet for this tape.
+  # CSV locations omit Roo's synthetic worksheet name because CSV files have no sheets.
   #
   # @param file_path [String] Path to the uploaded spreadsheet
   # @return [Array<Hash>] Rows with canonical timecodes and their source locations
@@ -58,7 +59,8 @@ class TranscriptSpreadsheetImport
     previous = nil
     workbook.each_with_pagename do |name, sheet|
       sheet.parse(HEADERS).each.with_index(sheet.header_line + 1) do |row, line|
-        location = { sheet: name, row: line, field: 'timecode' }
+        location = { row: line, field: 'timecode' }
+        location[:sheet] = name unless workbook.is_a?(Roo::CSV)
         raw = row[:timecode]
         original = raw
         value = raw.is_a?(String) ? raw.strip : raw
