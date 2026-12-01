@@ -38,30 +38,40 @@ export function formatImportIssue({ code, params, location }, t) {
  * @param {Object} props - Validation status and structured issues.
  * @returns {React.ReactElement|null} Accessible validation feedback.
  */
-export default function ImportValidationFeedback({ status, issues }) {
+export default function ImportValidationFeedback({
+    status,
+    issues,
+    warnings = [],
+}) {
     const { t } = useI18n();
     if (status === 'idle') return null;
+    const hasWarnings = status === 'valid' && warnings.length > 0;
+    const messages = hasWarnings ? warnings : issues;
+    const title = hasWarnings ? 'warnings' : status;
+    const variant = hasWarnings
+        ? 'warning'
+        : { valid: 'success', checking: 'info' }[status] || 'error';
     return (
         <InlineNotification
             className="ImportValidationFeedback"
-            variant={
-                status === 'valid'
-                    ? 'success'
-                    : status === 'checking'
-                      ? 'info'
-                      : 'error'
+            variant={variant}
+            title={t(`import_validation.${title}`)}
+            role={
+                hasWarnings || !['checking', 'valid'].includes(status)
+                    ? 'alert'
+                    : 'status'
             }
-            title={t(`import_validation.${status}`)}
-            role={['checking', 'valid'].includes(status) ? 'status' : 'alert'}
             isClosable={false}
             description={
-                issues.length > 0 ? (
+                messages.length > 0 ? (
                     <ul
                         className="ImportValidationFeedback-issues"
                         tabIndex={0}
-                        aria-label={t('import_validation.invalid')}
+                        aria-label={t(
+                            `import_validation.${hasWarnings ? 'warnings' : 'invalid'}`
+                        )}
                     >
-                        {issues.map((issue, index) => (
+                        {messages.map((issue, index) => (
                             <li key={index}>{formatImportIssue(issue, t)}</li>
                         ))}
                     </ul>
@@ -74,4 +84,5 @@ export default function ImportValidationFeedback({ status, issues }) {
 ImportValidationFeedback.propTypes = {
     status: PropTypes.string.isRequired,
     issues: PropTypes.array.isRequired,
+    warnings: PropTypes.array,
 };

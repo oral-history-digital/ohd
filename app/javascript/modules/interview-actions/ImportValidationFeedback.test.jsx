@@ -18,6 +18,7 @@ const mockTranslations = {
     'import_validation.file.missing_header': {
         de: 'Erforderliche Spaltenüberschrift fehlt: %{column}.',
     },
+    'import_validation.warnings': { de: 'Bitte prüfen Sie diese Hinweise.' },
     'import_validation.valid': {
         de: 'Die Prüfung hat keine Fehler gefunden.',
     },
@@ -108,4 +109,21 @@ test('announces a successful check even when there are no issues', () => {
         'Die Prüfung hat keine Fehler gefunden.'
     );
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
+});
+
+test('shows non-blocking warnings instead of green success feedback', () => {
+    render(
+        <ImportValidationFeedback
+            status="valid"
+            issues={[]}
+            warnings={[{ code: 'test', params: { max: 23 }, location: {} }]}
+        />
+    );
+    expect(screen.getByRole('alert')).toHaveClass(
+        'InlineNotification--warning'
+    );
+    expect(screen.getByRole('listitem')).toHaveTextContent('Frame-Grenze 23.');
+    expect(
+        screen.queryByText('Die Prüfung hat keine Fehler gefunden.')
+    ).not.toBeInTheDocument();
 });

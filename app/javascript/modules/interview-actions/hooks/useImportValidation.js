@@ -7,10 +7,14 @@ import { postImportRequest } from '../utils';
  * @param {string} pathBase - Current project and locale route prefix.
  * @param {string} resource - Import resource, such as transcripts.
  * @param {Function} prepareParams - Converts form values to the import payload.
- * @returns {Object} Status, structured issues, an async check, and a reset callback.
+ * @returns {Object} Status, structured errors and warnings, an async check, and a reset callback.
  */
 export function useImportValidation(pathBase, resource, prepareParams) {
-    const [result, setResult] = useState({ status: 'idle', issues: [] });
+    const [result, setResult] = useState({
+        status: 'idle',
+        issues: [],
+        warnings: [],
+    });
     const pending = useRef({ sequence: 0 });
 
     /** Cancels requests and invalidates even responses that ignore abort. */
@@ -20,14 +24,14 @@ export function useImportValidation(pathBase, resource, prepareParams) {
     }, []);
 
     useEffect(() => {
-        setResult({ status: 'idle', issues: [] });
+        setResult({ status: 'idle', issues: [], warnings: [] });
         return cancel;
     }, [cancel, pathBase, resource]);
 
     /** Clears feedback when form values change without sending another request. */
     const reset = useCallback(() => {
         cancel();
-        setResult({ status: 'idle', issues: [] });
+        setResult({ status: 'idle', issues: [], warnings: [] });
     }, [cancel]);
 
     /**
@@ -41,7 +45,7 @@ export function useImportValidation(pathBase, resource, prepareParams) {
             const sequence = pending.current.sequence;
             const controller = new AbortController();
             pending.current.controller = controller;
-            setResult({ status: 'checking', issues: [] });
+            setResult({ status: 'checking', issues: [], warnings: [] });
             try {
                 const response = await postImportRequest(
                     pathBase,
@@ -51,11 +55,13 @@ export function useImportValidation(pathBase, resource, prepareParams) {
                     controller.signal
                 );
                 const json = await response.json();
+                const warnings = json.warnings ?? [];
                 if (
                     !(
                         [200, 422].includes(response.status) &&
                         typeof json.valid === 'boolean' &&
-                        Array.isArray(json.issues)
+                        Array.isArray(json.issues) &&
+                        Array.isArray(warnings)
                     ) ||
                     (json.valid &&
                         (response.status !== 200 || json.issues.length))
@@ -66,6 +72,7 @@ export function useImportValidation(pathBase, resource, prepareParams) {
                 setResult({
                     status: json.valid ? 'valid' : 'invalid',
                     issues: json.issues,
+                    warnings,
                 });
                 return json.valid;
             } catch (error) {
@@ -73,7 +80,7 @@ export function useImportValidation(pathBase, resource, prepareParams) {
                     sequence === pending.current.sequence &&
                     error.name !== 'AbortError'
                 ) {
-                    setResult({ status: 'error', issues: [] });
+                    setResult({ status: 'error', issues: [], warnings: [] });
                 }
                 return false;
             }

@@ -28,13 +28,13 @@ class TranscriptsController < ApplicationController
   end
 
   # Checks an upload synchronously without importing it or sending email.
-  # @return [void] JSON validity and structured issues
+  # @return [void] JSON validity, blocking issues, and non-blocking warnings
   def validate
     options = prepare_upload
     return unless options
 
-    TranscriptImportValidation.new(options).validate!
-    render json: { valid: true, issues: [] }
+    warnings = TranscriptImportValidation.new(options).validate!
+    render json: { valid: true, issues: [], warnings: warnings }
   rescue Timecode::ImportFormatError => e
     render json: { valid: false, issues: e.issues }, status: :unprocessable_entity
   rescue Roo::HeaderRowNotFoundError, CSV::MalformedCSVError

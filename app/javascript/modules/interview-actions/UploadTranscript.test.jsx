@@ -357,3 +357,57 @@ test.each([
     ).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
 });
+
+test('allows explicit upload after warnings and clears warnings when settings change', async () => {
+    const submitData = jest.fn();
+    const dialog = openForm(submitData);
+    fetch.mockResolvedValue({
+        status: 200,
+        json: async () => ({
+            valid: true,
+            issues: [],
+            warnings: [
+                {
+                    code: 'plausibility.final_start_gap',
+                    params: {},
+                    location: {},
+                },
+            ],
+        }),
+    });
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'import_validation.check_file',
+        })
+    );
+    expect(await screen.findByRole('alert')).toHaveClass(
+        'InlineNotification--warning'
+    );
+    expect(submitData).not.toHaveBeenCalled();
+    expect(
+        within(dialog).getByRole('button', {
+            name: 'edit.upload_transcript.title',
+        })
+    ).toBeEnabled();
+    fireEvent.click(
+        within(dialog).getByRole('switch', {
+            name: 'activerecord.attributes.transcript.delete_existing',
+        })
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'import_validation.check_file',
+        })
+    );
+    await screen.findByRole('alert');
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'edit.upload_transcript.title',
+        })
+    );
+    await waitFor(() => expect(submitData).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await act(async () => submitData.mock.calls[0][3]());
+    expect(screen.getByText('import_validation.queued')).toBeInTheDocument();
+});
