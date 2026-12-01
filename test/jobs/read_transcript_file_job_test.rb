@@ -107,10 +107,23 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
       assert_equal %w[timecode.milliseconds_format timecode.minutes_out_of_range timecode.seconds_out_of_range timecode.milliseconds_format],
                    reported.map { |issue| issue[:code] }
       assert_equal [3, 4, 5, 6], reported.map { |issue| issue[:location][:row] }
+      reported.each { |issue| refute issue[:location].key?(:sheet) }
       assert_equal %w[00:01:54.00 00:61:49.000 00:02:60.000 00:04:29:000], reported.map { |issue| issue[:params][:value] }
       reported.each { |issue| assert_includes email.text_part.decoded, issue[:code] }
       assert_includes email.html_part.decoded, '<br>'
       refute_includes email.text_part.decoded, 'transcript_spreadsheet_import.rb'
+    end
+  end
+
+  test 'keeps worksheet names for spreadsheet row locations' do
+    rows = TranscriptSpreadsheetImport.new(@tape, 'eng', delete_existing: true).validate!(
+      Rails.root.join('test/files/transcript_de.ods').to_s
+    )
+
+    assert rows.any?
+    rows.each do |row|
+      assert row[:location][:sheet].present?
+      assert row[:location][:row].positive?
     end
   end
 
@@ -197,6 +210,20 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
         end
         assert_equal %w[segment.ambiguous segment.ambiguous], error.issues.pluck(:code)
       end
+    end
+  end
+
+  test 'counts all stored segments at the timestamp instead of separate speaker groups' do
+    first_speaker, second_speaker = @interview.contributions.order(:id).to_a
+    [first_speaker.person_id, first_speaker.person_id, second_speaker.person_id, nil].each do |speaker_id|
+      @tape.segments.create!(interview: @interview, timecode: '00:31:15.000', speaker_id: speaker_id)
+    end
+    with_spreadsheet("00:31:15.000\t\tText\n") do |path|
+      error = assert_raises(Timecode::ImportFormatError) do
+        TranscriptSpreadsheetImport.new(@tape, 'eng', {}).validate!(path)
+      end
+      assert_equal 'segment.duplicate_existing', error.issues.sole[:code]
+      assert_equal 4, error.issues.sole[:params][:count]
     end
   end
 

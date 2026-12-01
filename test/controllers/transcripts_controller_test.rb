@@ -188,9 +188,10 @@ class TranscriptsControllerTest < ActionController::TestCase
     assert_response :unprocessable_entity
     result = JSON.parse(response.body)
     assert_equal false, result['valid']
-    assert_equal %w[timecode.minutes_out_of_range timecode.milliseconds_format], result['issues'].map { |issue| issue['code'] }
-    assert_equal [2, 3], result['issues'].map { |issue| issue['location']['row'] }
-    assert_equal %w[00:61:00.000 00:00:01.00], result['issues'].map { |issue| issue['params']['value'] }
+    assert_equal(%w[timecode.minutes_out_of_range timecode.milliseconds_format], result['issues'].map { |issue| issue['code'] })
+    assert_equal([2, 3], result['issues'].map { |issue| issue['location']['row'] })
+    result['issues'].each { |issue| refute issue['location'].key?('sheet') }
+    assert_equal(%w[00:61:00.000 00:00:01.00], result['issues'].map { |issue| issue['params']['value'] })
   end
 
   test 'pre-check reports invalid language and unsupported extension with codes' do
