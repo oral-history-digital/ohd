@@ -82,7 +82,7 @@ class TranscriptSpreadsheetImport
   # @param file_path [String] Path to the uploaded spreadsheet
   # @return [Array<Hash>] Rows with canonical timecodes and their source locations
   def parse_rows(file_path)
-    workbook = Roo::Spreadsheet.open(file_path, csv_options: CSV_OPTIONS)
+    workbook = ImportTableReader.open(file_path, headers: HEADERS, labels: HEADER_LABELS)
     rows = []
     errors = []
     previous = nil

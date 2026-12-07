@@ -34,6 +34,25 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     assert_equal original_segments, @tape.segments.pluck(:id, :timecode)
   end
 
+  test 'imports comma and semicolon CSV using the same delimiter as speaker discovery' do
+    @tape.duration = 60
+    @tape.save!
+    [';', ','].each do |delimiter|
+      text = "Text, with; punctuation and \"quotes\""
+      content = CSV.generate(**CSV_OPTIONS.merge(col_sep: delimiter)) do |csv|
+        csv << %w[Timecode Speaker Transcript]
+        csv << ['00:00:01.000', 'INT', text]
+      end
+      with_upload(content, '.csv') do |path|
+        assert_equal ['INT'], ImportSpeakerLabels.new({ interview: @interview, file_path: path }).call
+        ReadTranscriptFileJob.new.perform(
+          interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
+        )
+      end
+      assert_equal text, @tape.segments.sole.text('eng')
+    end
+  end
+
   test 'successful import email includes the destination tape number in both formats' do
     @tape.duration = 60
     @tape.save!
