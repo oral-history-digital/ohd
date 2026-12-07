@@ -92,6 +92,7 @@ class TranscriptsController < ApplicationController
 
     interview = current_project.interviews.find_by!(archive_id: transcript_params[:archive_id])
     authorize interview, :upload_transcript?
+    tape = interview.tapes.find_by!(number: transcript_params[:tape_number]) unless speakers_only
     file = params.require(:transcript).require(:data)
     unless file.is_a?(ActionDispatch::Http::UploadedFile)
       raise ActionController::BadRequest, 'Expected a transcript file'
@@ -101,8 +102,6 @@ class TranscriptsController < ApplicationController
     if speakers_only
       return { interview: interview, file_path: create_transcript_tmp_file(file, extension) }
     end
-
-    tape = interview.tapes.find_by!(number: transcript_params[:tape_number])
 
     language = interview.find_transcript_language(transcript_params[:transcript_language_id])
     unless language
