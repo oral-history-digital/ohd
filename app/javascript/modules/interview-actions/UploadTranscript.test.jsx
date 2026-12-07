@@ -411,3 +411,14 @@ test('allows explicit upload after warnings and clears warnings when settings ch
     await act(async () => submitData.mock.calls[0][3]());
     expect(screen.getByText('import_validation.queued')).toBeInTheDocument();
 });
+
+test('CSV validation summaries omit the hidden ODT tape-duration field', () => {
+    const dialog = openForm(jest.fn(), [1, 2]);
+    fireEvent.submit(within(dialog).getByTestId('transcript-form'));
+    const summary = within(dialog).getByRole('list');
+    expect(summary).toHaveTextContent(
+        'activerecord.attributes.transcript.tape_number'
+    );
+    expect(summary).not.toHaveTextContent('tape_durations');
+    expect(summary).not.toHaveTextContent('undefined');
+});
