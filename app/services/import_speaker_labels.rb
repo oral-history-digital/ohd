@@ -17,7 +17,9 @@ class ImportSpeakerLabels
     labels = if @edit_table
                EditTableImport.new(@options[:interview], path, @options[:locale]).sheet.pluck(:speaker_designation)
              elsif TranscriptSpreadsheetImport::EXTENSIONS.include?(File.extname(path).delete_prefix('.'))
-               workbook = Roo::Spreadsheet.open(path, csv_options: CSV_OPTIONS)
+               workbook = ImportTableReader.open(
+                 path, headers: TranscriptSpreadsheetImport::HEADERS, labels: TranscriptSpreadsheetImport::HEADER_LABELS
+               )
                workbook.sheets.flat_map do |name|
                  ImportValidation.parse_table(
                    workbook.sheet(name),

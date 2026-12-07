@@ -21,11 +21,13 @@ class EditTableImport
     @sheet = parse_sheet
   end
 
+  # Reads edit-table columns, preserving tab and semicolon precedence before comma detection.
+  # @return [Array<Hash>] Rows mapped to the interview's translated column headings
+  # @raise [Timecode::ImportFormatError] If required headers or the CSV delimiter are invalid
   def parse_sheet
-    csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS })
-    csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS.merge(col_sep: ';') }) if csv.first.length == 1
-
-    ImportValidation.parse_table(csv.sheet('default'), headers: interview.edit_table_headers(locale))
+    headers = interview.edit_table_headers(locale)
+    csv = ImportTableReader.open(file_path, headers: headers, preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep), ';'])
+    ImportValidation.parse_table(csv.sheet('default'), headers: headers)
   end
 
   # Validates every row before applying the table in one transaction.

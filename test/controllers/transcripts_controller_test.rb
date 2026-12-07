@@ -212,6 +212,40 @@ class TranscriptsControllerTest < ActionController::TestCase
     assert_equal({ 'speakers' => %w[IP_MH INT] }, JSON.parse(response.body))
   end
 
+  test 'delimiter detection is shared by speaker discovery and pre-checks' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    ["\t", ';', ','].each do |delimiter|
+      content = CSV.generate(**CSV_OPTIONS.merge(col_sep: delimiter)) do |csv|
+        csv << %w[Timecode Speaker Transcript]
+        csv << ['00:00:01.000', 'INT', 'Text, with; punctuation']
+      end
+      with_validation_upload(content, '.csv') do |parameters|
+        assert_read_only_validation(parameters, action: :speakers)
+        assert_response :ok
+        assert_equal ['INT'], JSON.parse(response.body)['speakers']
+        assert_read_only_validation(parameters)
+        assert_response :ok
+      end
+    end
+  end
+
+  test 'pre-check returns actionable delimiter errors without writes' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    cases = [
+      ["Timecode|Speaker|Transcript\n00:00:01.000|INT|Text\n", 'file.csv_delimiter'],
+      ["Timecode;Speaker;Transkript\n00:00:16.000\tINT\tText\n", 'file.csv_inconsistent_delimiter'],
+      ["Timecode,Speaker\tTranskript\n00:00:16.000\tINT\tText\n", 'file.csv_inconsistent_delimiter'],
+      ["Timecode;Speaker;Transcript\nTimecode,Speaker,Transcript\n", 'file.csv_ambiguous_delimiter']
+    ]
+    cases.each do |content, code|
+      with_validation_upload(content, '.csv') do |parameters|
+        assert_read_only_validation(parameters)
+        assert_response :unprocessable_entity
+        assert_equal code, JSON.parse(response.body)['issues'].first['code']
+      end
+    end
+  end
+
   test 'speaker discovery requires authorization and project membership' do
     sign_in User.find_by!(email: 'john@example.com')
     assert_read_only_validation(upload_params, action: :speakers)

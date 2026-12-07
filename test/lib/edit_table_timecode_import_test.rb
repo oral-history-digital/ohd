@@ -22,6 +22,19 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     assert_equal designation, contribution.reload.speaker_designation
   end
 
+  test 'discovers checks and imports edit tables with tab semicolon and comma delimiters' do
+    ["\t", ';', ','].each do |delimiter|
+      with_table(['00:00:01.000'], delimiter: delimiter) do |path|
+        labels = ImportSpeakerLabels.new({ interview: @interview, file_path: path, locale: :de }, edit_table: true).call
+        assert_equal ['INT'], labels
+        importer = EditTableImport.new(@interview, path, :de)
+        assert_equal '00:00:01.000', importer.validate!.sole[:timecode]
+        importer.process
+        assert_equal '00:00:01.000', @interview.segments.reload.sole.timecode
+      end
+    end
+  end
+
   test 'reports all malformed timestamps in one email and preserves the interview' do
     reported = []
     render_codes = lambda do |issues, _locale|
@@ -111,12 +124,13 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
   # @param timecodes [Array<String>] Timecodes to place in consecutive rows
   # @param tape_numbers [Array<Integer>, nil] Optional tape number for each row
   # @param speakers [Array<String>, nil] Optional speaker designation for each row
+  # @param delimiter [String] CSV column separator
   # @yieldparam path [String] Temporary CSV path
   # @return [void]
-  def with_table(timecodes, tape_numbers: nil, speakers: nil)
+  def with_table(timecodes, tape_numbers: nil, speakers: nil, delimiter: CSV_OPTIONS.fetch(:col_sep))
     Tempfile.create(['edit-table', '.csv']) do |file|
       header = CSV.parse(EditTableImportTemplate.new(@interview, :de).csv, **CSV_OPTIONS).first
-      csv = CSV.new(file, **CSV_OPTIONS)
+      csv = CSV.new(file, **CSV_OPTIONS.merge(col_sep: delimiter))
       csv << header
       timecodes.each_with_index do |timecode, index|
         csv << [tape_numbers ? tape_numbers[index] : 1, timecode, speakers ? speakers[index] : 'INT']
