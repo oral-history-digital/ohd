@@ -31,6 +31,19 @@ class ProductionErrorRegressionsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test 'transcript imports with a valid tape still require an uploaded file' do
+    interview = @project.interviews.first
+    attributes = { archive_id: interview.archive_id, tape_number: interview.tapes.first.number }
+
+    %w[/test/en/transcripts.json /test/en/transcripts/validate.json].each do |path|
+      login_as User.find_by!(email: 'alice@example.com')
+      assert_no_enqueued_jobs(only: ReadTranscriptFileJob) do
+        post path, params: { transcript: attributes }
+        assert_response :bad_request
+      end
+    end
+  end
+
   test 'sponsor logo creation requires an attachment and the owning project' do
     path = '/test/en/sponsor_logos.json'
     attributes = { ref_id: @project.id, ref_type: 'Project', type: 'SponsorLogo' }
