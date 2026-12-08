@@ -21,7 +21,7 @@ Read nearby code before choosing a pattern. This codebase mixes older Redux and 
 - Preserve `archive_id` as the public interview identifier in routes and API references. Numeric model IDs are internal; inspect existing lookup and authorization behavior before changing an interview query.
 - Preserve current response contracts, locale/project-aware URLs, and the Rails/React domain-routing agreement. Changes to `OHD_DOMAINS` or `PASSWORD_REGEX` must update both `config/initializers/constants.rb` and `app/javascript/modules/constants/index.js`.
 - Cover changes to authentication, authorization, project scope, uploads, domain routing, and exports with focused tests, including denied and cross-project cases where applicable.
-- Do not touch `config/locales` or `config/translations` unless the task explicitly requires updating exported translation snapshots. Runtime application translations live in the database through `TranslationValue`; these files are not the primary translation source. Treat them as exported/setup snapshots, not as the place to add or edit normal UI translations.
+- Do not touch `config/locales` or `config/translations` unless the task explicitly requires updating exported translation snapshots. Runtime application translations live in the database through `TranslationValue`; these files are not the primary translation source. Treat them as exported/setup snapshots, not as the place to add or edit normal UI translations; if translations are needed write a migration like db/migrate/20260219160642_update_mfa_translations.rb using TranslationValue.create_or_update_for_key.
 
 ## Where code belongs
 
