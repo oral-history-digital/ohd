@@ -3,6 +3,7 @@ require 'test_helper'
 class MetadataImportTest < ActiveSupport::TestCase
 
   setup do
+    DataHelper.metadata_import_translations
     Person.destroy_all
     Interview.destroy_all
     @language = Language.find_or_create_by(code: "ger", name: "Deutsch")
@@ -144,4 +145,32 @@ class MetadataImportTest < ActiveSupport::TestCase
     assert_includes badenwurttemberg.children, stuttgart
     assert_includes frankreich.children, paris
   end
+
+  test 'processing a file should set title, transcript note and events' do
+    event_type = EventType.create!(project: @project, code: 'birth', name: 'Geburt')
+    headers = MetadataImportTemplate.new(@project, :de).csv.parse_csv(col_sep: "\t")
+    row = Array.new(headers.length, '')
+    row[headers.index('Interview-ID')] = "#{@project.shortname}901"
+    row[headers.index('Titel')] = 'Prof.'
+    row[headers.index('Medientyp')] = 'video'
+    row[headers.index('Hinweis im Transkript-PDF anzeigen')] = 'true'
+    row[headers.index('Geburt Anzeigedatum')] = 'Frühjahr 1950'
+    row[headers.index('Geburt Anfangsdatum (mm/dd/yyyy)')] = '03/04/1950'
+    row[headers.index('Geburt Enddatum (mm/dd/yyyy)')] = '03/06/1950'
+    file = 'test/files/metadata-events-tmp.csv'
+    File.write(file, [headers, row].map { |r| r.join("\t") }.join("\n"))
+
+    MetadataImport.new(file, @project, :de).process
+
+    interview = Interview.find_by_archive_id("#{@project.shortname}901")
+    assert_equal true, interview.include_notes_in_transcript_pdf
+    assert_equal 'professor', interview.interviewee.title
+    event = interview.interviewee.events.find_by(event_type_id: event_type.id)
+    assert_equal Date.new(1950, 3, 4), event.start_date
+    assert_equal Date.new(1950, 3, 6), event.end_date
+    assert_equal 'Frühjahr 1950', event.display_date(:de)
+  ensure
+    File.delete(file) if file && File.exist?(file)
+  end
+
 end
