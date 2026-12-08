@@ -54,6 +54,8 @@ test.each([
     '/de/users/password/new',
     '/de/conditions',
     '/de/privacy_protection',
+    '/de/accessibility',
+    '/test/de/accessibility',
 ])(
     'preserves the UI locale on %s despite project locale restrictions',
     (pathname) => {

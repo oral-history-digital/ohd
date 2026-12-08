@@ -279,6 +279,43 @@ describe('useBreadcrumbModel', () => {
         ]);
     });
 
+    it('uses translated static page labels for accessibility pages', () => {
+        const result = getHookResult({
+            currentPage: {
+                pageType: 'static_text_page',
+                isKnown: true,
+                params: {
+                    locale: 'de',
+                    projectId: null,
+                    staticPageCode: 'accessibility',
+                },
+                pathBase: '/de',
+                pathname: '/de/accessibility',
+                search: '',
+            },
+            project: null,
+            interview: null,
+            collections: {},
+            institutions: {},
+            projects: {},
+            currentUser: null,
+            translations: {
+                home: 'Start',
+                accessibility: 'Barrierefreiheit',
+            },
+        });
+
+        expect(result.items).toEqual([
+            {
+                key: 'static_text_page',
+                label: 'Barrierefreiheit',
+                to: '/de/accessibility',
+                isCurrent: true,
+                loading: false,
+            },
+        ]);
+    });
+
     it('resolves archive name for catalog archives detail pages', () => {
         const result = getHookResult({
             currentPage: {

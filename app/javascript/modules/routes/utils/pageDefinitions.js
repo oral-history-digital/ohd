@@ -4,6 +4,7 @@ const STATIC_TEXT_PAGE_CODES = [
     'privacy_protection',
     'contact',
     'legal_info',
+    'accessibility',
 ];
 
 const PROJECT_ADMIN_PATTERNS = [
