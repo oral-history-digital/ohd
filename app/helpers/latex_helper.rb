@@ -206,6 +206,18 @@ module LatexHelper
     Date.current.strftime('%d.%m.%Y')
   end
 
+  # Build the speaker label emitted when the speaking person changes.
+  #
+  # In LTR documents the label is a prefix of the segment text. In RTL
+  # documents it is rendered above the right margin of the segment by the
+  # `\speakerlabeltopright` macro, so it marks the visual start of the segment
+  # instead of drifting to the end of its last line.
+  #
+  # @param segment [Segment] segment whose speaker is rendered
+  # @param speaker_id [Integer, nil] speaker id of the previously rendered speaker
+  # @param rtl [Boolean] whether the document content locale is RTL
+  # @param header_locale [String, Symbol] locale of the speaker name
+  # @return [Array(Integer, String, String)] updated speaker id, RTL label, and LTR label
   def latex_speaker(segment, speaker_id, rtl, header_locale)
     if speaker_id != segment.speaker_id && segment.speaking_person.present?
       speaker_id = segment.speaker_id
@@ -218,12 +230,22 @@ module LatexHelper
       rtl_speaker = ''
       ltr_speaker = ''
     else
-      speaker = latex_escape(speaker.to_s)
-
-      rtl_speaker = rtl ? " :#{speaker}" : ''
-      ltr_speaker = rtl ? '' : "#{speaker}: "
+      rtl_speaker = rtl ? latex_rtl_speaker(speaker) : ''
+      ltr_speaker = rtl ? '' : "#{latex_escape(speaker.to_s)}: "
     end
 
     [speaker_id, rtl_speaker, ltr_speaker]
+  end
+
+  # Format the text of a speaker label for RTL documents.
+  #
+  # The caller positions the label, so only the name and its trailing colon are
+  # built here. Names in a right-to-left script are wrapped in their script run
+  # so that the label keeps the name in its own font and direction.
+  #
+  # @param speaker [String] raw speaker name
+  # @return [String] LaTeX label including a trailing colon
+  def latex_rtl_speaker(speaker)
+    latex_multiscript(":#{speaker}")
   end
 end

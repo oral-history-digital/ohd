@@ -1,4 +1,5 @@
 require "test_helper"
+require 'minitest/mock'
 require 'stringio'
 
 class Interview::ExportTest < ActiveSupport::TestCase
@@ -110,6 +111,26 @@ class Interview::ExportTest < ActiveSupport::TestCase
     assert_match(/Перевод интервью Константин Адамец/, reader.pages[0].text)
     assert_match(/Also gut, heute ist der 10. September 2005, und wir sind bei/, reader.pages[3].text)
     assert_match(/Und ich würde Sie bitten, Konstantin Woitowitsch, erzählen Sie\s+bitte/, reader.pages[3].text)
+  end
+
+  test 'should render rtl speaker labels before the segment text' do
+    segment = interview.segments.first
+    segment.translations.create!(locale: 'heb-public', text: 'שלום')
+
+    latex = LatexToPdf.stub(:generate_pdf, ->(code, _config) { code }) do
+      interview.to_pdf(:de, 'heb')
+    end
+
+    assert_match(/\\speakerlabeltopright\{[^{}]+\}\\texthebrew\{שלום\}/, latex)
+  end
+
+  test 'should not use the rtl speaker label for ltr transcripts' do
+    latex = LatexToPdf.stub(:generate_pdf, ->(code, _config) { code }) do
+      interview.to_pdf(:ru, 'ger')
+    end
+
+    assert_no_match(/speakerlabeltopright/, latex)
+    assert_match(/\\textit\{[^{}]+: \}/, latex)
   end
 
   test 'should include notes on transcript PDF first page when enabled' do

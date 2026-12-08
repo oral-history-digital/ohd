@@ -25,6 +25,24 @@
   speaker_id = nil
 %>
 
+<% if rtl %>
+% Speaker label above the right margin of a segment in right-to-left documents.
+% The label is typeset on its own line and the following paragraph is pulled up
+% onto the same baseline, while its first line is shortened on the right by the
+% width of the label. That keeps the label at the visual start of the segment
+% (top right) even when the segment wraps over several lines.
+\newdimen\speakerlabwidth
+\newdimen\speakerfirstlinewidth
+\newcommand{\speakerlabeltopright}[1]{%
+  \settowidth{\speakerlabwidth}{\textit{#1}}%
+  \textit{#1}\par\nobreak
+  \vspace*{-\baselineskip}%
+  \speakerfirstlinewidth=\dimexpr\linewidth-\speakerlabwidth-0.6em\relax
+  \ifdim\speakerfirstlinewidth<1em \speakerfirstlinewidth=1em\fi
+  \parshape 2 0pt \speakerfirstlinewidth 0pt \linewidth
+}
+<% end %>
+
 \title{<%= title_latex %>}
 
 \begin{document}
@@ -157,13 +175,12 @@
         text = latex_multiscript(segment.text(content_locale_public))
     %>
 
-    <% if ltr_speaker.present? %>
+    <% if rtl_speaker.present? %>
+      \speakerlabeltopright{<%= rtl_speaker %>}<%= text %>
+    <% elsif ltr_speaker.present? %>
       	\textit{<%= ltr_speaker %>} <%= text %>
     <% else %>
       <%= text %>
-    <% end %>
-    <% if rtl_speaker.present? %>
-      	\textit{<%= rtl_speaker %>}
     <% end %>
 
     <% if rtl %>
