@@ -15,6 +15,7 @@ This project provides two separate devcontainer environments:
 
 2. **Edit `.devcontainer/deploy/.env`** with your deployment container settings:
     - **Required:** Set `DEPLOY_KEYS_DIR` to the host directory containing your SSH keys
+    - **Required for Capistrano:** Set `DEPLOY_SSH_KEY_FILE` to the private key filename in that directory
     - **Optional:** Set IP addresses (only if you need to override DNS resolution)
     - **Optional:** Set VPN DNS servers (only if your VPN requires specific DNS)
 
@@ -33,6 +34,11 @@ This project provides two separate devcontainer environments:
 - `STAGING_ALIAS` / `PROD_ALIAS` - SSH host aliases
 - `STAGING_FQDN` / `PROD_FQDN` - Fully qualified domain names
 - `DEPLOY_KEYS_DIR` - Absolute host path to the directory containing your SSH keys
+- `DEPLOY_SSH_KEY_FILE` - Private key filename for Capistrano SSH connections (for example, `id_rsa`)
+
+The SSH setup script copies this key to `/root/.ssh/id_deploy_key` and configures
+the staging and production host aliases to use it. Existing environments with
+`SSH_KEY_PATH` can use its filename as a fallback.
 
 Set `DEPLOY_SSH_KEY` in the ignored `.env.kamal.<destination>` file to the key's
 path inside the deployment container. Check that the account running the deploy

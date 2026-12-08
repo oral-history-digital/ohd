@@ -7,19 +7,21 @@ echo "🔧 Setting up SSH configuration for deployment..."
 mkdir -p /root/.ssh
 chmod 700 /root/.ssh
 
-MOUNTED_KEY_PATH="/root/.ssh/id_deploy"
+KEY_FILE="${DEPLOY_SSH_KEY_FILE:-${SSH_KEY_PATH:-}}"
+KEY_FILE="${KEY_FILE##*/}"
+MOUNTED_KEY_PATH="/root/.ssh/deploy-keys/$KEY_FILE"
 ACTUAL_KEY_PATH="/root/.ssh/id_deploy_key"
 KEY_PRESENT="no"
 
-if [[ -f "$MOUNTED_KEY_PATH" && ! -c "$MOUNTED_KEY_PATH" ]]; then
+if [[ -n "$KEY_FILE" && -f "$MOUNTED_KEY_PATH" && -r "$MOUNTED_KEY_PATH" ]]; then
   # Copy the read-only mounted key to a different writable location
   cp "$MOUNTED_KEY_PATH" "$ACTUAL_KEY_PATH"
   chmod 600 "$ACTUAL_KEY_PATH"
   echo "✅ SSH key found and copied to $ACTUAL_KEY_PATH with permissions 600"
   KEY_PRESENT="yes"
 else
-  echo "⚠️  No SSH key mounted (using /dev/null fallback)"
-  echo "    Check that SSH_KEY_PATH in .devcontainer/.env points to a valid key on your host."
+  echo "⚠️  No readable deployment key found at $MOUNTED_KEY_PATH"
+  echo "    Set DEPLOY_SSH_KEY_FILE to a filename inside DEPLOY_KEYS_DIR in .devcontainer/deploy/.env."
 fi
 
 # Decide IdentityFile / IdentitiesOnly behavior
