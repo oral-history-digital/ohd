@@ -61,16 +61,14 @@ FROM builder AS assets
 # Copy application code
 COPY . .
 
-# Create dummy secrets for asset precompilation
-# (Real secrets will be mounted at runtime)
+# Create dummy values for asset precompilation. Runtime secrets come from env.
 RUN bundle exec rails secret > /tmp/secret.txt \
   && export SECRET_KEY_BASE=$(cat /tmp/secret.txt) \
   && ruby -ropenssl -e 'File.write("/tmp/oidc_signing_key.pem", OpenSSL::PKey::RSA.new(2048).to_pem)' \
   && mkdir -p config \
   && echo "production:\n  secret_key_base: $(cat /tmp/secret.txt)" > config/secrets.yml \
-  && echo "00000000000000000000000000000000" > config/master.key \
   && echo "production:\n  adapter: mysql2\n  pool: 5\n  timeout: 5000\n  database: dummy\n  username: root\n  password: ''\n  host: localhost" > config/database.yml \
-  && rm -f config/credentials.yml.enc
+  && test ! -e config/credentials.yml.enc
 
 # Precompile assets (without database connection or credentials)
 RUN RAILS_ENV=production \

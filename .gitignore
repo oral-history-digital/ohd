@@ -1,6 +1,7 @@
 .idea/
 /assets
 config/master.key
+config/credentials.yml.enc
 config/project.yml
 config/oidc_signing_key-avd-staging.pem
 config/project_config
@@ -27,6 +28,7 @@ coverage
 .env*
 !/.env.defaults
 !.env.example
+!.env.kamal.example
 /config/deploy.*.yml
 
 # Ruby/Bundler

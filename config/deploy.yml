@@ -1,16 +1,28 @@
 <%
+  require 'uri'
   host = ENV.fetch('DEPLOY_HOST')
   ssh_user = ENV.fetch('DEPLOY_SSH_USER')
   ssh_key = ENV['DEPLOY_SSH_KEY']
   storage = ENV.fetch('DEPLOY_STORAGE_DIR')
   domain = ENV.fetch('DEPLOY_DOMAIN')
+  ohd_domain = ENV['OHD_DOMAIN'].to_s.empty? ? "https://#{domain}" : ENV['OHD_DOMAIN']
+  oidc_issuer = ENV['OIDC_ISSUER'].to_s.empty? ? "https://#{domain}" : ENV['OIDC_ISSUER']
+  ohd_domain_host = URI.parse(ohd_domain).host
+  abort 'OHD_DOMAIN must be an absolute URL with a host' if ohd_domain_host.to_s.empty?
   rails_env = ENV.fetch('DEPLOY_RAILS_ENV', 'production')
   arch = ENV.fetch('DEPLOY_ARCH', 'amd64')
   proxy_http_port = Integer(ENV.fetch('DEPLOY_PROXY_HTTP_PORT', '8080'))
   proxy_https_port = Integer(ENV.fetch('DEPLOY_PROXY_HTTPS_PORT', '8443'))
   database = ENV.fetch('MYSQL_DATABASE')
   database_user = ENV.fetch('MYSQL_USER')
-  allowed_hosts = ([domain] + ENV.fetch('OHD_EXTRA_HOSTS', '').split(',').map(&:strip).reject(&:empty?)).uniq.join(',')
+  required_secrets = %w[
+    MYSQL_PASSWORD MARIADB_ROOT_PASSWORD DATACITE_PASSWORD SECRET_KEY_BASE
+    OIDC_SIGNING_KEY ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+    ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+  ]
+  missing_secrets = required_secrets.select { |name| ENV[name].to_s.empty? }
+  abort "Missing Kamal secrets: #{missing_secrets.join(', ')}" unless missing_secrets.empty?
+  allowed_hosts = ([domain, ohd_domain_host] + ENV.fetch('OHD_EXTRA_HOSTS', '').split(',').map(&:strip).reject(&:empty?)).uniq.join(',')
   abort 'DEPLOY_STORAGE_DIR must be an absolute path' unless storage.start_with?('/')
   abort 'Deployment host, SSH user, domain, database, and database user must be set' if [host, ssh_user, domain, database, database_user].any?(&:empty?)
   abort 'Proxy ports must be distinct and between 1 and 65535' unless [proxy_http_port, proxy_https_port].all? { |port| (1..65535).cover?(port) } && proxy_http_port != proxy_https_port
@@ -33,11 +45,16 @@ registry:
 
 env:
   secret:
-    - RAILS_MASTER_KEY
     - MYSQL_PASSWORD
     - OIDC_SIGNING_KEY
     - SECRET_KEY_BASE
     - DATACITE_PASSWORD
+<% unless ENV['SENTRY_DSN'].to_s.empty? %>
+    - SENTRY_DSN
+<% end %>
+<% unless ENV['REDIS_URL'].to_s.empty? %>
+    - REDIS_URL
+<% end %>
     - ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
     - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
     - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
@@ -50,16 +67,24 @@ env:
     MYSQL_HOST: ohd-db
     MYSQL_DATABASE: <%= database %>
     MYSQL_USER: <%= database_user %>
-    OHD_DOMAIN: https://<%= domain %>
+    OHD_DOMAIN: <%= ohd_domain.inspect %>
     OHD_EXTRA_HOSTS: <%= allowed_hosts %>
-    OIDC_ISSUER: https://<%= domain %>
+    OIDC_ISSUER: <%= oidc_issuer.inspect %>
     STORAGE_FILE_ROOT: /app/storage
     DATACITE_PREFIX: <%= ENV.fetch('DATACITE_PREFIX') %>
     DATACITE_CLIENT_ID: <%= ENV.fetch('DATACITE_CLIENT_ID') %>
     DATACITE_URL: <%= ENV.fetch('DATACITE_URL') %>
     SOLR_URL: http://ohd-solr:8983/solr/blacklight-core
+<% if ENV['REDIS_URL'].to_s.empty? %>
+    REDIS_URL: redis://ohd-redis:6379/0
+<% end %>
     ALLOW_LOCALHOST_IN_PRODUCTION: "true"
     TZ: Europe/Berlin
+<% %w[DEVISE_MAILER_SENDER UMBRELLA_PROJECT_SHORTNAME RAILS_MAX_THREADS SOLR_LOG_LEVEL SOLR_AUTO_COMMIT_AFTER_REQUEST SOLR_AUTO_COMMIT_AFTER_DELETE_REQUEST SENTRY_DISABLED].each do |name| %>
+<% unless ENV[name].to_s.empty? %>
+    <%= name %>: <%= ENV[name].inspect %>
+<% end %>
+<% end %>
 
 aliases:
   console: app exec --interactive --reuse "bin/rails console"
@@ -99,8 +124,14 @@ ssh:
 builder:
   arch: <%= arch %>
 
-# Accessories run as ohd-db / ohd-solr / ohd-clamav on the deployment host.
+# Accessories run as ohd-db / ohd-solr / ohd-clamav and, by default, ohd-redis.
 accessories:
+<% if ENV['REDIS_URL'].to_s.empty? %>
+  redis:
+    image: docker.io/library/redis:7-alpine
+    hosts:
+      - <%= host %>
+<% end %>
   db:
     image: docker.io/mariadb:10.5
     hosts:

@@ -47,13 +47,30 @@ These must exist on the target host in the shared path before deploy:
 - `config/datacite.yml`
 - `config/storage.yml`
 - `config/master.key`
+- `config/credentials.yml.enc`
 - `config/hls/file_single_encryption.key`
 
 Notes:
 
 - Same-named files in the repository are expected; Capistrano replaces them in each release with symlinks to shared files.
+- Before deploying this branch with `cap <stage> deploy`, copy each instance's currently working `config/credentials.yml.enc` to its own `shared/config/credentials.yml.enc`. Keep its matching `shared/config/master.key`. Capistrano fails if either linked file is missing.
+- Confirm the linked credentials decrypt with that instance's master key before deploying. Production and staging can have different shared files.
 - Shared linked files are instance-owned runtime config and must stay in sync with application expectations.
 - The HLS key file is required runtime key material and is provided through the linked `config/hls` directory.
+
+Before the first Capistrano deploy that links credentials, run this on each
+legacy OHD host from its application directory (`ohd_archive` or
+`ohd_archive_staging`):
+
+```bash
+install -m 600 current/config/credentials.yml.enc shared/config/credentials.yml.enc
+cmp current/config/credentials.yml.enc shared/config/credentials.yml.enc
+```
+
+Run `RAILS_ENV=production bundle exec rails credentials:show >/dev/null` from
+`current` for production, or use `RAILS_ENV=staging` for staging. The command
+must succeed without printing the secret values. After deploying, check that
+`readlink -f current/config/credentials.yml.enc` points into `shared/config`.
 
 ## deploy.env policy for legacy deploy
 

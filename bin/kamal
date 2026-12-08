@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create Kamal's required destination file without storing instance settings in it.
+# Load local instance settings when present and create Kamal's destination file.
 set -euo pipefail
 
 destination=
@@ -23,14 +23,15 @@ esac
 
 cd "$(dirname "$0")/.."
 env_file=".env.kamal.$destination"
-if [ ! -f "$env_file" ]; then
-  echo "missing $env_file" >&2
+if [ -f "$env_file" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "$env_file"
+  set +a
+elif [ -z "${DEPLOY_HOST:-}" ]; then
+  echo "missing $env_file or DEPLOY_HOST in the environment" >&2
   exit 1
 fi
-set -a
-# shellcheck source=/dev/null
-source "$env_file"
-set +a
 
 destination_file="config/deploy.$destination.yml"
 if [ ! -e "$destination_file" ]; then

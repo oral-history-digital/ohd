@@ -49,6 +49,8 @@ jobs:
           DEPLOY_SSH_USER: ${{ vars.DEPLOY_SSH_USER }}
           DEPLOY_STORAGE_DIR: ${{ vars.DEPLOY_STORAGE_DIR }}
           DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+          OHD_DOMAIN: ${{ vars.OHD_DOMAIN }}
+          OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
           DEPLOY_ARCH: ${{ vars.DEPLOY_ARCH || 'amd64' }}
           MYSQL_DATABASE: ${{ vars.MYSQL_DATABASE }}
           MYSQL_USER: ${{ vars.MYSQL_USER }}
@@ -56,13 +58,22 @@ jobs:
           DATACITE_CLIENT_ID: ${{ vars.DATACITE_CLIENT_ID }}
           DATACITE_URL: ${{ vars.DATACITE_URL }}
           OHD_EXTRA_HOSTS: ${{ vars.OHD_EXTRA_HOSTS || vars.DEPLOY_DOMAIN }}
-          RAILS_MASTER_KEY: ${{ secrets.RAILS_MASTER_KEY }}
+          DEVISE_MAILER_SENDER: ${{ vars.DEVISE_MAILER_SENDER }}
+          UMBRELLA_PROJECT_SHORTNAME: ${{ vars.UMBRELLA_PROJECT_SHORTNAME }}
+          RAILS_MAX_THREADS: ${{ vars.RAILS_MAX_THREADS }}
+          SOLR_LOG_LEVEL: ${{ vars.SOLR_LOG_LEVEL }}
+          SOLR_AUTO_COMMIT_AFTER_REQUEST: ${{ vars.SOLR_AUTO_COMMIT_AFTER_REQUEST }}
+          SOLR_AUTO_COMMIT_AFTER_DELETE_REQUEST: ${{ vars.SOLR_AUTO_COMMIT_AFTER_DELETE_REQUEST }}
+          SENTRY_DISABLED: ${{ vars.SENTRY_DISABLED }}
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DATACITE_PASSWORD: ${{ secrets.DATACITE_PASSWORD }}
           MARIADB_ROOT_PASSWORD: ${{ secrets.MARIADB_ROOT_PASSWORD }}
           SECRET_KEY_BASE: ${{ secrets.SECRET_KEY_BASE }}
           OIDC_SIGNING_KEY: ${{ secrets.OIDC_SIGNING_KEY }}
-          CERTIFICATE_PEM: ${{ secrets.CERTIFICATE_PEM }}
-          PRIVATE_KEY_PEM: ${{ secrets.PRIVATE_KEY_PEM }}
+          ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${{ secrets.ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY }}
+          ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${{ secrets.ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY }}
+          ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${{ secrets.ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
         run: |
           bin/kamal setup -d "${{ inputs.target }}"

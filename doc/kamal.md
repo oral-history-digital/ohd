@@ -12,8 +12,9 @@ Replace the values with your destination name (the suffix of `.env.kamal.<destin
 and a published image tag. Keep using the same shell for the examples. Run Kamal
 through the repository wrapper: `bin/kamal <command> -d "$DESTINATION"`.
 
-The wrapper loads `.env.kamal.<destination>` and creates Kamal's required,
-ignored `config/deploy.<destination>.yml` with no instance settings.
+The wrapper loads `.env.kamal.<destination>` when present, or uses environment
+variables supplied by GitHub Actions. It creates Kamal's required, ignored
+`config/deploy.<destination>.yml` with no instance settings.
 
 Do not use plain `kamal`. It targets Docker, and the servers only run Podman.
 
@@ -35,7 +36,7 @@ This guide covers:
 | File | Purpose |
 |---|---|
 | `config/deploy.yml` | Shared config. Reads host, SSH user, domain, storage, database, and proxy ports from the selected instance's environment. |
-| `bin/kamal` | Loads the selected instance's environment, creates the empty destination file Kamal requires, and runs `kamal-podman`. |
+| `bin/kamal` | Loads local instance settings when present, creates the empty destination file Kamal requires, and runs `kamal-podman`. |
 | `.env.kamal.<destination>` | Private, ignored environment file for one instance. |
 | `.kamal/secrets-common` | Maps the selected instance's environment variables to Kamal secrets. |
 | `bin/server/bootstrap` | Sets up the server(s) of a destination over SSH. Safe to re-run. Requires passwordless `sudo` on the server.|
@@ -69,18 +70,34 @@ This guide covers:
 
 ## 3) Configure an instance
 
-Create `.env.kamal.<destination>` in the repository root, using
-[`.env.example`](../.env.example) for variable names. Set the `DEPLOY_*`
-inputs, the required app secrets, and the unsuffixed `MYSQL_*` and `DATACITE_*`
-names; the environment-specific names in the example support legacy deploys.
+Create `.env.kamal.<destination>` in the repository root from
+[`.env.kamal.example`](../.env.kamal.example). Set the `DEPLOY_*` inputs,
+the required app secrets, and the unsuffixed `MYSQL_*` and `DATACITE_*` names.
 The destination passed with `-d` selects this file; it does not have to match
 the SSH user.
 
-Keep the file private (`chmod 600`) and out of Git. Both `bin/kamal` and
-`bin/server/bootstrap` load it automatically. Kamal then maps secrets through
+Keep the file private (`chmod 600`) and out of Git. Locally, both `bin/kamal` and
+`bin/server/bootstrap` load it automatically. GitHub Actions provides the same
+values through its target environment instead of a local file. Kamal maps secrets through
 [`.kamal/secrets-common`](../.kamal/secrets-common). Set `MYSQL_PASSWORD` once;
 the mapping supplies the same value as `MARIADB_PASSWORD`, the name required by
 the MariaDB image.
+
+Kamal supplies Rails secrets through the instance environment. Its image does
+not contain `config/credentials.yml.enc` and does not need `RAILS_MASTER_KEY`.
+Set `SECRET_KEY_BASE`, `OIDC_SIGNING_KEY`, and all three
+`ACTIVE_RECORD_ENCRYPTION_*` values for every instance. When moving an existing
+database, reuse its existing values so signed and encrypted data remains valid.
+Set `SENTRY_DSN` for error reporting; leave it empty to disable Sentry.
+GitHub Actions deployments need the same values in the target environment's
+secrets. Keep database and DataCite credentials there as well.
+The example also lists optional app settings from the Compose environment.
+Kamal fixes `RAILS_ENV`, `SOLR_URL`, and storage paths from the destination
+settings. `OIDC_ISSUER` and `OHD_DOMAIN` default to `https://DEPLOY_DOMAIN`;
+set either variable to an absolute URL when that value differs. Set `DEVISE_MAILER_SENDER` or
+`UMBRELLA_PROJECT_SHORTNAME` when the instance needs values other than the app
+defaults. Kamal runs a Redis accessory for Action Cable when `REDIS_URL` is
+empty. Set `REDIS_URL` only if the instance uses a separate Redis service.
 
 Check these deployment-specific values before running setup:
 
@@ -206,6 +223,9 @@ another hostname, either keep its current `DEPLOY_DOMAIN` or coordinate the
 domain change with a redeploy. Use a trusted certificate for passkeys; temporary
 self-signed certificates that the browser does not trust cannot provide a usable
 origin for them.
+An `OHD_DOMAIN` override changes Rails links and redirects but does not change
+Kamal's proxy host. Route that hostname to the instance separately before using
+the override. Keep `OIDC_ISSUER` aligned with the issuer URL trusted by clients.
 
 Changing proxy ports in `.env.kamal.<destination>` does not change an existing
 proxy container. Recreate it from the deploy environment with
@@ -285,6 +305,11 @@ Accessory data lives under the remote `DEPLOY_STORAGE_DIR`, not in the repo:
 - DB: `<storage>/db`
 - Solr: `<storage>/solr`
 - ClamAV signatures: `<storage>/clamav-db`
+
+The Redis accessory carries Action Cable messages. It has no persistent volume;
+clients reconnect after an accessory restart.
+For a destination created before Redis was added, run
+`bin/kamal accessory boot -d "$DESTINATION" redis` before redeploying its app.
 
 For an existing deployment, start the new ClamAV accessory, then redeploy the
 published app image so both app roles receive the read-only signature mount:

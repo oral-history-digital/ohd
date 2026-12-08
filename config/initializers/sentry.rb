@@ -5,8 +5,9 @@ end
 
 Sentry.init do |config|
   dsn_key = Rails.env.production? ? :dsn_production : :dsn_staging
-  config.dsn = ENV['SENTRY_DSN'].presence ||
-    Rails.application.credentials.dig(:sentry, dsn_key)
+  dsn = ENV['SENTRY_DSN'].presence
+  dsn ||= Rails.application.credentials.dig(:sentry, dsn_key) if Rails.root.join('config/credentials.yml.enc').file?
+  config.dsn = dsn
 
   config.breadcrumbs_logger = [:active_support_logger, :http_logger]
 

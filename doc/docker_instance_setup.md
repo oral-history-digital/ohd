@@ -10,7 +10,7 @@ If you are in the intermediate migration phase (legacy + Docker deploy in parall
 - Docker Compose includes an `nginx` reverse proxy container.
 - Docker Compose uses `certbot` by default for Let's Encrypt certificate automation.
 - Configuration is environment-first (`.env` / runtime env vars).
-- `config/credentials.yml.enc` can remain as compatibility fallback.
+- Container images do not include `config/credentials.yml.enc`; provide application secrets through the instance environment.
 
 ## Quickstart (Local)
 

@@ -15,13 +15,6 @@ GIT
       kamal (= 2.12.0)
       zeitwerk (>= 2.6.18, < 3.0)
 
-GIT
-  remote: https://github.com/grgr/oai_repository
-  revision: 9ae57d6bb0554501a285bf375b41cdf968b8e4bb
-  specs:
-    oai_repository (0.9.6)
-      oai
-
 GEM
   remote: https://rubygems.org/
   specs:
@@ -339,7 +332,6 @@ GEM
     mini_racer (0.16.0)
       libv8-node (~> 18.19.0.0)
     minitest (5.27.0)
-    minitest-mock (5.27.0)
     minitest-retry (0.2.5)
       minitest (>= 5.0)
     mysql2 (0.5.6)
@@ -703,7 +695,6 @@ DEPENDENCIES
   mini_magick
   mini_racer (~> 0.16.0)
   minitest (~> 5.0)
-  minitest-mock
   minitest-retry
   mysql2 (~> 0.5.6)
   net-http
