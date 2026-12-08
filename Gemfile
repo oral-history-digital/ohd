@@ -71,6 +71,7 @@ group :test, :development do
   gem 'ed25519'
   gem 'pry'
   gem 'rubocop', require: false
+  gem 'dotenv-rails', require: 'dotenv/load'
 end
 
 group :development do
