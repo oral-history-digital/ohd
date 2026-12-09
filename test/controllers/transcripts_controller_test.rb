@@ -164,7 +164,7 @@ class TranscriptsControllerTest < ActionController::TestCase
     @tape.duration = 3600
     @tape.save!
     cases = [
-      ['.csv', "Timecode\tSpeaker\tTranskript\n00:45:00.000\t\tText\n", 'plausibility.final_start_gap'],
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:45:00.000\t\tText\n", 'plausibility.long_final_segment'],
       ['.vtt', "WEBVTT\n\n00:00:00.000 --> 00:05:00.000\nText\n", 'plausibility.final_end_gap'],
       ['.srt', "1\n00:00:00,000 --> 00:05:00,000\nText\n", 'plausibility.final_end_gap']
     ]
@@ -177,7 +177,8 @@ class TranscriptsControllerTest < ActionController::TestCase
         assert_empty result['issues']
         assert_equal [code, 'plausibility.replace_tape'], result['warnings'].pluck('code')
         expected_gap = extension == '.csv' ? '00:15:00.000' : '00:55:00.000'
-        assert_equal expected_gap, result['warnings'].first['params']['gap']
+        duration_key = extension == '.csv' ? 'duration' : 'gap'
+        assert_equal expected_gap, result['warnings'].first['params'][duration_key]
         parameters[:transcript][:delete_existing] = 'false'
         assert_read_only_validation(parameters)
         assert_equal [code], JSON.parse(response.body)['warnings'].pluck('code')
@@ -221,6 +222,48 @@ class TranscriptsControllerTest < ActionController::TestCase
         assert_equal false, result['valid']
         assert_equal ['duration.segment_too_long'] * 2, result['issues'].pluck('code')
         assert_equal positions, result['issues'].map { |issue| issue['location'][field.to_s] }
+      end
+    end
+  end
+
+  test 'long segment warnings remain non-blocking for spreadsheet and subtitle pre-checks' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    @tape.duration = nil
+    @tape.save!
+    cases = [
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:00:00.000\t\tFirst\n00:20:00.000\t\tSecond\n", 'plausibility.long_segment_gap'],
+      ['.vtt', "WEBVTT\n\n00:00:00.000 --> 00:20:00.000\nText\n", 'plausibility.long_subtitle'],
+      ['.srt', "1\n00:00:00,000 --> 00:20:00,000\nText\n", 'plausibility.long_subtitle']
+    ]
+    cases.each do |extension, content, code|
+      with_validation_upload(content, extension) do |parameters|
+        assert_read_only_validation(parameters)
+        assert_response :ok
+        result = JSON.parse(response.body)
+        assert_equal true, result['valid']
+        assert_empty result['issues']
+        assert_equal [code, 'plausibility.replace_tape'], result['warnings'].pluck('code')
+      end
+    end
+  end
+
+  test 'pre-check blocks timestamps more than one second beyond a known tape end' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    @tape.duration = 600
+    @tape.save!
+    cases = [
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:10:01.001\t\tText\n", 'timecode.after_tape_end'],
+      ['.vtt', "WEBVTT\n\n00:09:59.000 --> 00:10:01.001\nText\n", 'duration.end_after_tape_end'],
+      ['.srt', "1\n00:09:59,000 --> 00:10:01,001\nText\n", 'duration.end_after_tape_end']
+    ]
+    cases.each do |extension, content, code|
+      with_validation_upload(content, extension) do |parameters|
+        assert_read_only_validation(parameters)
+        assert_response :unprocessable_entity
+        result = JSON.parse(response.body)
+        assert_equal false, result['valid']
+        assert_equal [code], result['issues'].pluck('code')
+        assert_equal 1, result['issues'].sole['params']['tolerance']
       end
     end
   end

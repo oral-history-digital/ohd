@@ -2,6 +2,8 @@
 class TranscriptSegmentImport
   # Storage limit imposed by segments.duration (DECIMAL(8,3)).
   MAX_SEGMENT_DURATION = 99_999.999
+  # Tape durations are stored as whole seconds, so allow for metadata rounding.
+  TAPE_END_TOLERANCE = 1
 
   # @param tape [Tape] Destination tape scoped to the upload's interview
   # @param locale [String] Transcript locale
@@ -15,7 +17,7 @@ class TranscriptSegmentImport
 
   # @param rows [Array<Hash>] Validated start timecodes, durations, text, and source locations
   # @return [void]
-  # @raise [Timecode::ImportFormatError] If timing exceeds storage limits or timecodes cannot be matched or saved
+  # @raise [Timecode::ImportFormatError] If timing is invalid or timecodes cannot be matched or saved
   def call(rows)
     @interview.with_lock(requires_new: true) do
       rows = validate!(rows)
@@ -48,7 +50,7 @@ class TranscriptSegmentImport
   #
   # @param rows [Array<Hash>] Parsed transcript rows
   # @return [Array<Hash>] Copies of the rows with speaker IDs and update targets
-  # @raise [Timecode::ImportFormatError] If timecodes are ambiguous or a saved duration exceeds the storage limit
+  # @raise [Timecode::ImportFormatError] If timecodes are ambiguous or timing exceeds storage or tape boundaries
   def validate!(rows)
     rows = rows.map { |row| row.except(:segment, :speaker_id) }
     speakers = TranscriptImportContributions.resolve(@interview, @options[:contributions_attributes])
@@ -57,34 +59,52 @@ class TranscriptSegmentImport
     rows.each do |row|
       row[:speaker_id] = speakers_by_designation.fetch(row[:speaker], []).first&.person_id
     end
-    validate_durations!(rows)
+    errors = rows.flat_map { |row| [duration_issue(row), tape_boundary_issue(row)].compact }
+    raise Timecode::ImportFormatError, errors if errors.any?
+
     match_segments(rows)
     rows
   end
 
   private
 
-  # Reports every oversized duration before writing, preserving source row or line context.
-  # Speaker-only updates skip this check only when they will not write a duration.
-  # @param rows [Array<Hash>] Rows with resolved speakers, durations, and optional inferred tape end
-  # @return [void]
-  # @raise [Timecode::ImportFormatError] If any duration to be saved exceeds the current database limit
-  def validate_durations!(rows)
-    errors = rows.filter_map do |row|
-      next if @options[:update_only_speakers] && row[:speaker_id]
-      # Millisecond rounding avoids floating-point subtraction errors at the limit.
-      next unless row[:duration] && row[:duration].round(3) > MAX_SEGMENT_DURATION
+  # Checks only durations the writer will save, preserving the inferred final-segment explanation.
+  # @param row [Hash] Row with resolved speaker and duration
+  # @return [Hash, nil] Storage-limit issue, or nil when the duration is supported or omitted
+  def duration_issue(row)
+    return if @options[:update_only_speakers] && row[:speaker_id]
+    # Millisecond rounding avoids floating-point subtraction errors at the limit.
+    return unless row[:duration] && row[:duration].round(3) > MAX_SEGMENT_DURATION
 
-      params = {
-        value: row[:original], duration: Timecode.format_duration(row[:duration]), maximum: MAX_SEGMENT_DURATION
-      }
-      params[:tape_end] = Timecode.format_duration(row[:tape_end]) if row[:tape_end]
-      ImportValidation.issue(
-        row[:tape_end] ? 'duration.final_segment_too_long' : 'duration.segment_too_long',
-        params: params, location: row[:location]
-      )
-    end
-    raise Timecode::ImportFormatError, errors if errors.any?
+    params = {
+      value: row[:original], duration: Timecode.format_duration(row[:duration]), maximum: MAX_SEGMENT_DURATION
+    }
+    params[:tape_end] = Timecode.format_duration(row[:tape_end]) if row[:tape_end]
+    ImportValidation.issue(
+      row[:tape_end] ? 'duration.final_segment_too_long' : 'duration.segment_too_long',
+      params: params, location: row[:location]
+    )
+  end
+
+  # Checks source starts and saved ends against a positive tape duration, allowing one second for rounding.
+  # @param row [Hash] Row with canonical start and optional duration
+  # @return [Hash, nil] Tape-boundary issue, or nil when timing fits or the tape end is unknown
+  def tape_boundary_issue(row)
+    return unless @tape.duration&.positive?
+
+    start = Timecode.new(row.fetch(:timecode).dup).time
+    finish = start + (row[:duration] || 0)
+    past_start = (start - @tape.duration).round(3) > TAPE_END_TOLERANCE
+    past_end = !(@options[:update_only_speakers] && row[:speaker_id]) &&
+               (finish - @tape.duration).round(3) > TAPE_END_TOLERANCE
+    return unless past_start || past_end
+
+    ImportValidation.issue(
+      past_start ? 'timecode.after_tape_end' : 'duration.end_after_tape_end',
+      params: { value: row[:original], position: Timecode.format_duration(past_start ? start : finish),
+                tape_end: Timecode.format_duration(@tape.duration), tolerance: TAPE_END_TOLERANCE },
+      location: row[:location]
+    )
   end
 
   # Rejects repeated upload timestamps and resolves update targets by timecode alone.

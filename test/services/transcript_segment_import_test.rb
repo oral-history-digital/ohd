@@ -52,6 +52,30 @@ class TranscriptSegmentImportTest < ActiveSupport::TestCase
     end
   end
 
+  test 'known tape boundaries allow one second but reject an additional millisecond' do
+    @tape.duration = 1200
+    @tape.save!
+    assert_equal 1, @importer.validate!([import_row('00:20:01.000', nil, 3)]).size
+    error = assert_raises(Timecode::ImportFormatError) do
+      @importer.validate!([import_row('00:20:01.001', nil, 3)])
+    end
+    assert_equal 'timecode.after_tape_end', error.issues.sole[:code]
+    assert_equal 1, @importer.validate!([import_row('00:19:00.000', 61, 3)]).size
+    error = assert_raises(Timecode::ImportFormatError) do
+      @importer.validate!([import_row('00:19:00.000', 61.001, 3)])
+    end
+    assert_equal 'duration.end_after_tape_end', error.issues.sole[:code]
+    assert_equal '00:20:01.001', error.issues.sole[:params][:position]
+  end
+
+  test 'unknown tape duration cannot block timestamps beyond a tape end' do
+    [nil, 0].each do |duration|
+      @tape.duration = duration
+      @tape.save!
+      assert_equal 1, @importer.validate!([import_row('50:00:00.000', 10, 3)]).size
+    end
+  end
+
   private
 
   # Builds a row matching the subtitle reader's validated timing output.

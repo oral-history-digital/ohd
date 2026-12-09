@@ -163,6 +163,27 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     assert_includes ActionMailer::Base.deliveries.last.text_part.decoded, 'duration.segment_too_long'
   end
 
+  test 'tape-boundary errors preserve existing segments during replacement' do
+    @tape.duration = 600
+    @tape.save!
+    original = @tape.segments.pluck(:id, :timecode)
+    cases = [
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:10:01.001\t\tText\n", 'timecode.after_tape_end'],
+      ['.vtt', "WEBVTT\n\n00:09:59.000 --> 00:10:01.001\nText\n", 'duration.end_after_tape_end']
+    ]
+    cases.each do |extension, content, code|
+      with_upload(content, extension) do |path|
+        error = assert_raises(Timecode::ImportFormatError) do
+          ReadTranscriptFileJob.new.perform(
+            interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
+          )
+        end
+        assert_equal [code], error.issues.pluck(:code)
+      end
+      assert_equal original, @tape.segments.pluck(:id, :timecode)
+    end
+  end
+
   test 'emails ODT timing errors once and preserves the transcript' do
     reported = []
     render_codes = lambda do |issues, _locale|
