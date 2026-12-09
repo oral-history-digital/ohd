@@ -1,43 +1,34 @@
 # frozen_string_literal: true
 
-# Reports potentially partial transcripts without blocking imports or changing data.
+# Reports unusually long segments and potentially partial transcripts without changing data.
 # Call only after validating the uploaded rows and scoping tapes to the authorized interview.
 class ImportPlausibilityWarnings
+  LONG_SEGMENT_DURATION = 10 * 60
   MIN_FINAL_GAP = 10 * 60
   MIN_FINAL_GAP_RATIO = 0.2
 
-  # Compares the final start timestamp (or latest subtitle end) with a known tape end.
-  # Both thresholds must be reached; spreadsheet durations inferred from tape end are ignored.
+  # Reports long segments and substantial gaps after the final subtitle cue.
+  # Individual intervals can be checked even when the tape duration is unknown.
   # @param tape [Tape, nil] Authorized tape, with duration in seconds if known
   # @param rows [Array<Hash>] Validated canonical timestamps, durations, and source locations
   # @param subtitles [Boolean] Whether durations come from explicit subtitle cue ends
   # @param replacement [Symbol, nil] Replacement scope (:tape or :interview), or no replacement
   # @return [Array<Hash>] Non-blocking, structured warnings
   def self.for_tape(tape, rows, subtitles: false, replacement: nil)
-    return [] unless tape&.duration&.positive? && rows.any?
+    return [] if rows.empty?
 
-    row = rows.max_by { |candidate| position(candidate, subtitles) }
-    final_position = position(row, subtitles)
-    gap = tape.duration - final_position
-    return [] if gap < MIN_FINAL_GAP || gap < tape.duration * MIN_FINAL_GAP_RATIO
-
-    warnings = [ImportValidation.issue(
-      subtitles ? 'plausibility.final_end_gap' : 'plausibility.final_start_gap',
-      params: {
-        position: Timecode.format_duration(final_position),
-        tape_end: Timecode.format_duration(tape.duration),
-        gap: Timecode.format_duration(gap)
-      },
-      location: row.fetch(:location).merge(tape: tape.number)
-    )]
-    if replacement
-      warnings << ImportValidation.issue("plausibility.replace_#{replacement}", location: { tape: tape.number })
+    warnings = long_segment_warnings(tape, rows, subtitles)
+    warnings += final_gap_warnings(tape, rows) if subtitles
+    if replacement && warnings.any?
+      warnings << ImportValidation.issue(
+        "plausibility.replace_#{replacement}", location: { tape: tape&.number || rows.first[:tape_number] }
+      )
     end
     warnings
   end
 
   # Checks each uploaded tape against existing durations before a full edit-table replacement.
-  # Sparse references-only uploads and tapes without known durations cannot imply completeness.
+  # Sparse references-only uploads are skipped; known durations are needed only for final boundaries.
   # @param interview [Interview] Authorized destination interview
   # @param rows [Array<Hash>] Validated edit-table rows
   # @param only_references [Boolean] Whether the upload only updates references
@@ -50,6 +41,80 @@ class ImportPlausibilityWarnings
     located_rows.group_by { |row| row[:tape_number].to_i }.flat_map do |number, tape_rows|
       for_tape(tapes[number], tape_rows, replacement: :interview)
     end
+  end
+
+  # Warns above ten minutes, using source boundaries rather than spreadsheet-inferred durations.
+  # @param tape [Tape, nil] Destination tape
+  # @param rows [Array<Hash>] Validated rows in source order
+  # @param subtitles [Boolean] Whether rows provide explicit cue durations
+  # @return [Array<Hash>] Long interval warnings with source locations
+  private_class_method def self.long_segment_warnings(tape, rows, subtitles)
+    rows.each_with_index.filter_map do |row, index|
+      following = rows[index + 1]
+
+      start = position(row, false)
+      finish = segment_end(row, following, tape, subtitles)
+      next unless finish
+
+      duration = (finish - start).round(3)
+      next unless duration > LONG_SEGMENT_DURATION
+
+      code = long_warning_code(subtitles, following)
+      ImportValidation.issue(
+        code,
+        params: {
+          position: Timecode.format_duration(start), end_position: Timecode.format_duration(finish),
+          duration: Timecode.format_duration(duration)
+        },
+        location: row.fetch(:location).merge(tape: tape&.number || row[:tape_number]).compact
+      )
+    end
+  end
+
+  # Selects wording for an explicit cue, an interval between starts, or an inferred final duration.
+  # @param subtitles [Boolean] Whether timing comes from a subtitle cue
+  # @param following [Hash, nil] Next spreadsheet row, if present
+  # @return [String] Warning translation code
+  private_class_method def self.long_warning_code(subtitles, following)
+    return 'plausibility.long_subtitle' if subtitles
+    return 'plausibility.long_segment_gap' if following
+
+    'plausibility.long_final_segment'
+  end
+
+  # Finds a cue's explicit end, the next segment start, or a known tape end.
+  # @param row [Hash] Current row
+  # @param following [Hash, nil] Next row for the same tape
+  # @param tape [Tape, nil] Destination tape
+  # @param subtitles [Boolean] Whether durations describe explicit subtitle ends
+  # @return [Numeric, nil] End position, or nil when the final spreadsheet boundary is unknown
+  private_class_method def self.segment_end(row, following, tape, subtitles)
+    return position(row, true) if subtitles
+    return position(following, false) if following
+
+    tape.duration if tape&.duration&.positive?
+  end
+
+  # Warns when the final subtitle end leaves at least ten minutes and twenty percent of the tape.
+  # @param tape [Tape, nil] Destination tape
+  # @param rows [Array<Hash>] Validated rows
+  # @return [Array<Hash>] Final-gap warning, or no warning without a known substantial gap
+  private_class_method def self.final_gap_warnings(tape, rows)
+    return [] unless tape&.duration&.positive?
+
+    row = rows.max_by { |candidate| position(candidate, true) }
+    final_position = position(row, true)
+    gap = (tape.duration - final_position).round(3)
+    return [] if gap < MIN_FINAL_GAP || gap < tape.duration * MIN_FINAL_GAP_RATIO
+
+    [ImportValidation.issue(
+      'plausibility.final_end_gap',
+      params: {
+        position: Timecode.format_duration(final_position),
+        tape_end: Timecode.format_duration(tape.duration), gap: Timecode.format_duration(gap)
+      },
+      location: row.fetch(:location).merge(tape: tape.number)
+    )]
   end
 
   # Uses the source cue duration only when it represents an explicit end timestamp.

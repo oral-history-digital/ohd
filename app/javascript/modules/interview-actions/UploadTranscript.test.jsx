@@ -368,7 +368,7 @@ test('allows explicit upload after warnings and clears warnings when settings ch
             issues: [],
             warnings: [
                 {
-                    code: 'plausibility.final_start_gap',
+                    code: 'plausibility.long_subtitle',
                     params: {},
                     location: {},
                 },

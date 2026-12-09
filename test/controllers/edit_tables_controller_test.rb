@@ -62,7 +62,7 @@ class EditTablesControllerTest < ActionController::TestCase
       result = JSON.parse(response.body)
       assert_equal true, result['valid']
       assert_empty result['issues']
-      assert_equal %w[plausibility.final_start_gap plausibility.replace_interview], result['warnings'].pluck('code')
+      assert_equal %w[plausibility.long_final_segment plausibility.replace_interview], result['warnings'].pluck('code')
       assert_equal({ 'row' => 2, 'tape' => 1 }, result['warnings'].first['location'])
       parameters[:edit_table][:only_references] = 'true'
       assert_read_only_validation(parameters, project)

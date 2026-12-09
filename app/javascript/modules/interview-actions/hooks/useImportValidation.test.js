@@ -153,7 +153,7 @@ test('editing after a successful check requires a fresh check', async () => {
 
 test('warnings keep a check valid and are cleared on edits', async () => {
     const warnings = [
-        { code: 'plausibility.final_start_gap', params: {}, location: {} },
+        { code: 'plausibility.long_final_segment', params: {}, location: {} },
     ];
     fetch.mockResolvedValue({
         status: 200,
