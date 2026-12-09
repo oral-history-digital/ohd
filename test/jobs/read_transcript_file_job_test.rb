@@ -70,15 +70,15 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
   end
 
   test 'final spreadsheet duration accepts the exact limit and rejects an extra millisecond' do
-    @tape.duration = 3600
+    @tape.duration = 100_000
     @tape.save!
-    with_spreadsheet("00:43:20.010\t\tText\n") do |path|
+    with_spreadsheet("00:00:00.001\t\tText\n") do |path|
       ReadTranscriptFileJob.new.perform(
         interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
       )
-      assert_equal 999.99, @tape.segments.sole.reload.duration.to_f
+      assert_equal 99_999.999, @tape.segments.sole.reload.duration.to_f
     end
-    with_spreadsheet("00:43:20.009\t\tText\n") do |path|
+    with_spreadsheet("00:00:00.000\t\tText\n") do |path|
       error = assert_raises(Timecode::ImportFormatError) do
         TranscriptSpreadsheetImport.new(@tape, 'eng', delete_existing: true).validate!(path)
       end
@@ -96,7 +96,7 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
   end
 
   test 'emails an oversized final duration once and preserves existing segments during replacement' do
-    @tape.duration = 3600
+    @tape.duration = 104_400
     @tape.save!
     original = @tape.segments.pluck(:id, :timecode)
     reported = []
@@ -126,7 +126,7 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
 
   test 'oversized subtitle cues reject replacement before deleting existing segments' do
     original = @tape.segments.pluck(:id, :timecode)
-    content = "WEBVTT\n\n00:00:00.000 --> 00:20:00.000\nFirst\n\n00:30:00.000 --> 00:50:00.000\nSecond\n"
+    content = "WEBVTT\n\n00:00:00.000 --> 28:00:00.000\nFirst\n\n30:00:00.000 --> 58:00:00.000\nSecond\n"
     with_upload(content, '.vtt') do |path|
       error = assert_raises(Timecode::ImportFormatError) do
         ReadTranscriptFileJob.new.perform(
@@ -148,7 +148,7 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
       issues.map { |issue| issue[:code] }.join("\n")
     end
     ImportValidationMessages.stub(:render, renderer) do
-      with_spreadsheet("00:00:00.000\t\tFirst\n00:20:00.000\t\tSecond\n00:40:00.000\t\tLast\n") do |path|
+      with_spreadsheet("00:00:00.000\t\tFirst\n28:00:00.000\t\tSecond\n56:00:00.000\t\tLast\n") do |path|
         assert_difference 'ActionMailer::Base.deliveries.count', 1 do
           ReadTranscriptFileJob.perform_now(
             interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path,
@@ -406,6 +406,17 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     assert_equal '00:00:01.500', segment.timecode
     assert_equal 2.25, segment.duration
     assert_includes segment.text('eng'), 'Second line'
+  end
+
+  test 'subtitle imports retain millisecond durations when saved and exported' do
+    with_upload("WEBVTT\n\n00:00:01.000 --> 00:00:02.234\nText\n", '.vtt') do |path|
+      ReadTranscriptFileJob.new.perform(
+        interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
+      )
+    end
+    segment = @tape.segments.sole.reload
+    assert_equal BigDecimal('1.234'), segment.duration
+    assert_includes segment.as_vtt_subtitles('eng'), '00:00:01.000 --> 00:00:02.234'
   end
 
   test 'imports SRT commas and hours above 99 without converting timestamps inside the text' do

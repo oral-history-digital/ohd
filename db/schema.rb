@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_130000) do
   create_table "access_configs", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
     t.bigint "project_id", null: false
     t.text "organization"
@@ -945,7 +945,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_120000) do
     t.string "timecode", limit: 255
     t.datetime "created_at", precision: nil
     t.datetime "updated_at", precision: nil
-    t.decimal "duration", precision: 5, scale: 2
+    t.decimal "duration", precision: 8, scale: 3
     t.integer "sequence_number"
     t.integer "tape_number"
     t.string "speaker", limit: 255

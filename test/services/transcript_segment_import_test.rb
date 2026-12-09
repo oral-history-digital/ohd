@@ -9,19 +9,24 @@ class TranscriptSegmentImportTest < ActiveSupport::TestCase
   end
 
   test 'collects every oversized duration with its original source location' do
-    rows = [import_row('01:00:00.000', 1200, 3), import_row('02:00:00.000', 1800, 7)]
+    rows = [import_row('01:00:00.000', 100_800, 3), import_row('02:00:00.000', 104_400, 7)]
     error = assert_raises(Timecode::ImportFormatError) { @importer.validate!(rows) }
     assert_equal ['duration.segment_too_long'] * 2, error.issues.pluck(:code)
     assert_equal [3, 7], error.issues.map { |issue| issue[:location][:line] }
-    assert_equal %w[00:20:00.000 00:30:00.000], error.issues.map { |issue| issue[:params][:duration] }
+    assert_equal %w[28:00:00.000 29:00:00.000], error.issues.map { |issue| issue[:params][:duration] }
   end
 
   test 'accepts the exact limit including floating point subtraction and rejects an extra millisecond' do
-    assert_equal 1, @importer.validate!([import_row('01:00:00.000', 999.99, 3)]).size
-    assert_equal 1, @importer.validate!([import_row('01:00:00.000', 3600 - 2600.01, 3)]).size
+    assert_equal 1, @importer.validate!([import_row('01:00:00.000', 99_999.999, 3)]).size
+    assert_equal 1, @importer.validate!([import_row('01:00:00.000', 100_800 - 800.001, 3)]).size
     assert_raises(Timecode::ImportFormatError) do
-      @importer.validate!([import_row('01:00:00.000', 999.991, 3)])
+      @importer.validate!([import_row('01:00:00.000', 100_000, 3)])
     end
+  end
+
+  test 'saving durations above the old limit preserves all three decimal places' do
+    @importer.call([import_row('01:00:00.000', 3600.123, 3)])
+    assert_equal BigDecimal('3600.123'), @tape.segments.reload.sole.duration
   end
 
   test 'durations omitted by the writer do not trigger the limit' do
@@ -37,7 +42,7 @@ class TranscriptSegmentImportTest < ActiveSupport::TestCase
     segment.update!(duration: 15)
     original_duration = segment.duration
     importer = TranscriptSegmentImport.new(@tape, 'eng', update_only_speakers: true)
-    row = import_row(segment.timecode, 2000, 3).merge(speaker: 'KNOWN')
+    row = import_row(segment.timecode, 100_800, 3).merge(speaker: 'KNOWN')
     importer.call([row])
     assert_equal contribution.person_id, segment.reload.speaker_id
     assert_equal original_duration, segment.duration
