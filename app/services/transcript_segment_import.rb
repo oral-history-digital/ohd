@@ -1,7 +1,7 @@
 # Applies validated transcript rows to one tape in a single transaction.
 class TranscriptSegmentImport
-  # Temporary storage limit imposed by segments.duration (DECIMAL(5,2)).
-  MAX_SEGMENT_DURATION = 999.99
+  # Storage limit imposed by segments.duration (DECIMAL(8,3)).
+  MAX_SEGMENT_DURATION = 99_999.999
 
   # @param tape [Tape] Destination tape scoped to the upload's interview
   # @param locale [String] Transcript locale

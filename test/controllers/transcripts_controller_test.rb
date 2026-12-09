@@ -187,7 +187,7 @@ class TranscriptsControllerTest < ActionController::TestCase
 
   test 'pre-check blocks an oversized final spreadsheet segment before replacement' do
     sign_in User.find_by!(email: 'alice@example.com')
-    @tape.duration = 3600
+    @tape.duration = 104_400
     @tape.save!
     with_validation_upload("Timecode\tSpeaker\tTranskript\n00:05:00.000\t\tText\n", '.csv') do |parameters|
       assert_read_only_validation(parameters)
@@ -197,8 +197,8 @@ class TranscriptsControllerTest < ActionController::TestCase
       issue = result['issues'].sole
       assert_equal 'duration.final_segment_too_long', issue['code']
       assert_equal({ 'row' => 2, 'field' => 'timecode' }, issue['location'])
-      assert_equal '00:55:00.000', issue['params']['duration']
-      assert_equal 999.99, issue['params']['maximum']
+      assert_equal '28:55:00.000', issue['params']['duration']
+      assert_equal 99_999.999, issue['params']['maximum']
     end
   end
 
@@ -208,9 +208,9 @@ class TranscriptsControllerTest < ActionController::TestCase
     @tape.save!
     @interview.contributions.first.update!(speaker_designation: 'KNOWN')
     cases = [
-      ['.csv', "Timecode\tSpeaker\tTranskript\n00:00:00.000\t\tFirst\n00:20:00.000\t\tSecond\n00:40:00.000\t\tLast\n", :row, [2, 3]],
-      ['.vtt', "WEBVTT\n\n00:00:00.000 --> 00:20:00.000\n<v KNOWN> First\n\n00:30:00.000 --> 00:50:00.000\n<v KNOWN> Second\n", :line, [3, 6]],
-      ['.srt', "1\n00:00:00,000 --> 00:20:00,000\nFirst\n\n2\n00:30:00,000 --> 00:50:00,000\nSecond\n", :line, [2, 6]]
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:00:00.000\t\tFirst\n28:00:00.000\t\tSecond\n56:00:00.000\t\tLast\n", :row, [2, 3]],
+      ['.vtt', "WEBVTT\n\n00:00:00.000 --> 28:00:00.000\n<v KNOWN> First\n\n30:00:00.000 --> 58:00:00.000\n<v KNOWN> Second\n", :line, [3, 6]],
+      ['.srt', "1\n00:00:00,000 --> 28:00:00,000\nFirst\n\n2\n30:00:00,000 --> 58:00:00,000\nSecond\n", :line, [2, 6]]
     ]
     cases.each do |extension, content, field, positions|
       with_validation_upload(content, extension) do |parameters|
