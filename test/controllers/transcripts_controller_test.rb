@@ -202,6 +202,29 @@ class TranscriptsControllerTest < ActionController::TestCase
     end
   end
 
+  test 'pre-check reports all oversized spreadsheet and subtitle durations without writes' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    @tape.duration = nil
+    @tape.save!
+    @interview.contributions.first.update!(speaker_designation: 'KNOWN')
+    cases = [
+      ['.csv', "Timecode\tSpeaker\tTranskript\n00:00:00.000\t\tFirst\n00:20:00.000\t\tSecond\n00:40:00.000\t\tLast\n", :row, [2, 3]],
+      ['.vtt', "WEBVTT\n\n00:00:00.000 --> 00:20:00.000\n<v KNOWN> First\n\n00:30:00.000 --> 00:50:00.000\n<v KNOWN> Second\n", :line, [3, 6]],
+      ['.srt', "1\n00:00:00,000 --> 00:20:00,000\nFirst\n\n2\n00:30:00,000 --> 00:50:00,000\nSecond\n", :line, [2, 6]]
+    ]
+    cases.each do |extension, content, field, positions|
+      with_validation_upload(content, extension) do |parameters|
+        parameters[:transcript][:update_only_speakers] = 'true'
+        assert_read_only_validation(parameters)
+        assert_response :unprocessable_entity
+        result = JSON.parse(response.body)
+        assert_equal false, result['valid']
+        assert_equal ['duration.segment_too_long'] * 2, result['issues'].pluck('code')
+        assert_equal positions, result['issues'].map { |issue| issue['location'][field.to_s] }
+      end
+    end
+  end
+
   test 'speaker discovery reads unique labels without import settings or valid timestamps' do
     sign_in User.find_by!(email: 'alice@example.com')
     with_validation_upload("TIMECODE\tSPEAKER\tTRANSCRIPT\nbad\tIP_MH\tText\nwrong\tINT\tText\n\tIP_MH\tText\n", '.csv') do |parameters|
