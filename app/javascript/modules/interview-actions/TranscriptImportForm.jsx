@@ -34,6 +34,7 @@ export default function TranscriptImportForm({
     const { t } = useI18n();
     const [filename, setFilename] = useState('');
     const [useFrameTimecodes, setUseFrameTimecodes] = useState(false);
+    const [deleteExisting, setDeleteExisting] = useState(false);
     const extension = getFileExtension(filename);
     const isOdt = extension === ODT_EXTENSION;
     const isSpreadsheet = SPREADSHEET_EXTENSIONS.includes(extension);
@@ -159,8 +160,9 @@ export default function TranscriptImportForm({
                     },
                     {
                         elementType: 'switch',
-                        help: 'activerecord.attributes.transcript.delete_existing_explanation',
                         attribute: 'delete_existing',
+                        handlechangecallback: (_name, checked) =>
+                            setDeleteExisting(checked),
                     },
                     {
                         elementType: 'switch',
@@ -204,6 +206,20 @@ export default function TranscriptImportForm({
                     },
                 ]}
             >
+                {deleteExisting ? (
+                    <InlineNotification
+                        variant="warning"
+                        description={t(
+                            'import_validation.scope.transcript_replace'
+                        )}
+                        role="status"
+                        isClosable={false}
+                    />
+                ) : (
+                    <p className="explanation">
+                        {t('import_validation.scope.transcript_update')}
+                    </p>
+                )}
                 <p className="explanation">
                     {t('upload.explanation.transcript')}
                 </p>

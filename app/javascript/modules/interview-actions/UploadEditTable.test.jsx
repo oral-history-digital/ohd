@@ -252,3 +252,25 @@ test('blocks duplicate submissions and cancels obsolete checks when closed', asy
     );
     expect(submitData).not.toHaveBeenCalled();
 });
+
+test('always explains edit-table replacement and switches to retained content for references-only mode', () => {
+    const dialog = openForm(jest.fn());
+    const replaceKey = 'import_validation.scope.edit_table_replace';
+    const referencesKey = 'import_validation.scope.edit_table_references';
+    expect(
+        within(dialog).getByText(replaceKey).closest('[role="status"]')
+    ).toHaveClass('InlineNotification--warning');
+    const toggle = within(dialog).getByRole('switch', {
+        name: 'activerecord.attributes.edit_table.only_references',
+    });
+    fireEvent.click(toggle);
+    expect(within(dialog).getByText(referencesKey)).toHaveClass('explanation');
+    expect(
+        within(dialog).getByText(referencesKey).closest('.InlineNotification')
+    ).toBeNull();
+    expect(within(dialog).queryByText(replaceKey)).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(within(dialog).getByText(replaceKey)).toBeInTheDocument();
+    expect(within(dialog).queryByText(referencesKey)).not.toBeInTheDocument();
+});
