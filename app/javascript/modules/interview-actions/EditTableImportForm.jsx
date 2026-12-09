@@ -1,4 +1,8 @@
+import { useState } from 'react';
+
 import { CONTRIBUTION_TYPES_SPEAKING } from 'modules/constants';
+import { useI18n } from 'modules/i18n';
+import { InlineNotification } from 'modules/ui';
 import PropTypes from 'prop-types';
 
 import ImportForm from './ImportForm';
@@ -15,6 +19,8 @@ export default function EditTableImportForm({
     onCancel,
     template,
 }) {
+    const { t } = useI18n();
+    const [onlyReferences, setOnlyReferences] = useState(false);
     const contributions = Object.values(interview.contributions)
         .filter((contribution) =>
             CONTRIBUTION_TYPES_SPEAKING.includes(contribution.contribution_type)
@@ -50,6 +56,8 @@ export default function EditTableImportForm({
                     elementType: 'switch',
                     help: 'import_edit_table.only_references',
                     attribute: 'only_references',
+                    handlechangecallback: (_name, checked) =>
+                        setOnlyReferences(checked),
                 },
                 {
                     elementType: 'speakerDesignationInputs',
@@ -57,7 +65,22 @@ export default function EditTableImportForm({
                     value: contributions,
                 },
             ]}
-        />
+        >
+            {onlyReferences ? (
+                <p className="explanation">
+                    {t('import_validation.scope.edit_table_references')}
+                </p>
+            ) : (
+                <InlineNotification
+                    variant="warning"
+                    description={t(
+                        'import_validation.scope.edit_table_replace'
+                    )}
+                    role="status"
+                    isClosable={false}
+                />
+            )}
+        </ImportForm>
     );
 }
 

@@ -422,3 +422,26 @@ test('CSV validation summaries omit the hidden ODT tape-duration field', () => {
     expect(summary).not.toHaveTextContent('tape_durations');
     expect(summary).not.toHaveTextContent('undefined');
 });
+
+test('highlights replacement scope when deletion is selected and restores update scope when cleared', () => {
+    const dialog = openForm(jest.fn());
+    const updateKey = 'import_validation.scope.transcript_update';
+    const replaceKey = 'import_validation.scope.transcript_replace';
+    expect(within(dialog).getByText(updateKey)).toHaveClass('explanation');
+    expect(
+        within(dialog).getByText(updateKey).closest('.InlineNotification')
+    ).toBeNull();
+    expect(within(dialog).queryByText(replaceKey)).not.toBeInTheDocument();
+    const toggle = within(dialog).getByRole('switch', {
+        name: 'activerecord.attributes.transcript.delete_existing',
+    });
+    fireEvent.click(toggle);
+    expect(
+        within(dialog).getByText(replaceKey).closest('[role="status"]')
+    ).toHaveClass('InlineNotification--warning');
+    expect(within(dialog).queryByText(updateKey)).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(within(dialog).getByText(updateKey)).toBeInTheDocument();
+    expect(within(dialog).queryByText(replaceKey)).not.toBeInTheDocument();
+});
