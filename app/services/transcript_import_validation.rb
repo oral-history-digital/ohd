@@ -48,7 +48,8 @@ class TranscriptImportValidation
       TranscriptSpreadsheetImport.new(tape, @options[:locale], settings.merge(frame_rate: rate)).validate!(path)
     when *TranscriptSubtitleReader::EXTENSIONS
       rows = TranscriptSubtitleReader.new(path).call
-      TranscriptSegmentImport.new(tape, @options[:locale], settings).validate!(rows)
+      # Subtitle jobs always save cue durations; speaker-only mode applies to spreadsheets.
+      TranscriptSegmentImport.new(tape, @options[:locale], settings.except(:update_only_speakers)).validate!(rows)
     else
       raise Timecode::ImportFormatError, ImportValidation.issue('file.unsupported_format')
     end

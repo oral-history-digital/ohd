@@ -124,6 +124,45 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     refute_includes body, 'transcript_spreadsheet_import.rb'
   end
 
+  test 'oversized subtitle cues reject replacement before deleting existing segments' do
+    original = @tape.segments.pluck(:id, :timecode)
+    content = "WEBVTT\n\n00:00:00.000 --> 00:20:00.000\nFirst\n\n00:30:00.000 --> 00:50:00.000\nSecond\n"
+    with_upload(content, '.vtt') do |path|
+      error = assert_raises(Timecode::ImportFormatError) do
+        ReadTranscriptFileJob.new.perform(
+          interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true
+        )
+      end
+      assert_equal ['duration.segment_too_long'] * 2, error.issues.pluck(:code)
+    end
+    assert_equal original, @tape.segments.pluck(:id, :timecode)
+  end
+
+  test 'emails all oversized non-final spreadsheet durations once without replacing segments' do
+    @tape.duration = nil
+    @tape.save!
+    original = @tape.segments.pluck(:id, :timecode)
+    reported = []
+    renderer = lambda do |issues, _locale|
+      reported.replace(issues)
+      issues.map { |issue| issue[:code] }.join("\n")
+    end
+    ImportValidationMessages.stub(:render, renderer) do
+      with_spreadsheet("00:00:00.000\t\tFirst\n00:20:00.000\t\tSecond\n00:40:00.000\t\tLast\n") do |path|
+        assert_difference 'ActionMailer::Base.deliveries.count', 1 do
+          ReadTranscriptFileJob.perform_now(
+            interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path,
+            filename: 'transcript.csv', user: @user, delete_existing: true
+          )
+        end
+      end
+    end
+    assert_equal ['duration.segment_too_long'] * 2, reported.pluck(:code)
+    assert_equal [2, 3], reported.map { |issue| issue[:location][:row] }
+    assert_equal original, @tape.segments.pluck(:id, :timecode)
+    assert_includes ActionMailer::Base.deliveries.last.text_part.decoded, 'duration.segment_too_long'
+  end
+
   test 'emails ODT timing errors once and preserves the transcript' do
     reported = []
     render_codes = lambda do |issues, _locale|
