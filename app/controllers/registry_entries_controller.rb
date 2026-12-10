@@ -169,7 +169,11 @@ class RegistryEntriesController < ApplicationController
                     entry.wikidata_id && entry.wikidata_id.gsub(/[\r\n\t]/, ''),
                     entry.geonames_id && entry.geonames_id.gsub(/[\r\n\t]/, ''),
                     entry.factgrid_id && entry.factgrid_id.gsub(/[\r\n\t]/, ''),
-                    entry.registry_references.map(&:archive_id).compact.uniq.join('#'),
+                    entry.registry_references.where(
+                      ref_object_type: "Interview"
+                    ).map do |r|
+                      [r.archive_id, r.registry_reference_type.code].join(':')
+                    end.compact.uniq.join('#'),
                   ]
                 end
                 used_entry_ids << entry.id
