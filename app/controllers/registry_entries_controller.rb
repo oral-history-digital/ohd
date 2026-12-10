@@ -171,9 +171,12 @@ class RegistryEntriesController < ApplicationController
                     entry.factgrid_id && entry.factgrid_id.gsub(/[\r\n\t]/, ''),
                     entry.registry_references.where(
                       ref_object_type: "Interview"
-                    ).map do |r|
+                    ).filter_map do |r|
+                      # References without a type can not be re-imported
+                      next unless r.registry_reference_type
+
                       [r.archive_id, r.registry_reference_type.code].join(':')
-                    end.compact.uniq.join('#'),
+                    end.uniq.join('#'),
                   ]
                 end
                 used_entry_ids << entry.id

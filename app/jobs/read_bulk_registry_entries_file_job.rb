@@ -29,6 +29,7 @@ class ReadBulkRegistryEntriesFileJob < ApplicationJob
         wikidata_id = data[9]
         geonames_id = data[10]
         factgrid_id = data[11]
+        references  = data[12]
 
         begin
           unless name.blank? && id.blank?
@@ -46,7 +47,23 @@ class ReadBulkRegistryEntriesFileJob < ApplicationJob
               osm_id: osm_id,
               wikidata_id: wikidata_id,
               geonames_id: geonames_id,
-              factgrid_id: factgrid_id
+              factgrid_id: factgrid_id,
+              registry_references_attributes: (references || '').split('#').filter_map do |ref|
+                archive_id, registry_reference_type_code = ref.split(':')
+                registry_reference_type = project.registry_reference_types.find_by(code: registry_reference_type_code)
+                next unless registry_reference_type
+
+                interview_id = Interview.find_by(archive_id: archive_id)&.id
+                {
+                  archive_id: archive_id,
+                  registry_reference_type_id: registry_reference_type.id,
+                  ref_object_type: "Interview",
+                  ref_object_id: interview_id,
+                  interview_id: interview_id,
+                  ref_position: 0,
+                  workflow_state: 'checked'
+                }
+              end
             }
             parent = nil
 
