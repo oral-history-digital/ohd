@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Load local instance settings when present and create Kamal's destination file.
+set -euo pipefail
+
+destination=
+previous=
+for argument in "$@"; do
+  if [ "$previous" = destination ]; then
+    destination="$argument"
+    break
+  fi
+  case "$argument" in
+    -d|--destination) previous=destination ;;
+  esac
+done
+
+case "$destination" in
+  ""|*[!a-zA-Z0-9_-]*)
+    echo 'usage: bin/kamal <command> -d <destination>' >&2
+    exit 2
+    ;;
+esac
+
+cd "$(dirname "$0")/.."
+env_file=".env.kamal.$destination"
+if [ -f "$env_file" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "$env_file"
+  set +a
+elif [ -z "${DEPLOY_HOST:-}" ]; then
+  echo "missing $env_file or DEPLOY_HOST in the environment" >&2
+  exit 1
+fi
+
+destination_file="config/deploy.$destination.yml"
+if [ ! -e "$destination_file" ]; then
+  printf '{}\n' > "$destination_file"
+fi
+
+exec bundle exec kamal-podman "$@"

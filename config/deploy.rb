@@ -21,7 +21,7 @@ set :branch, ENV.fetch('BRANCH', 'main')
 
 # Legacy source-based Capistrano release symlinks (not used by docker:deploy).
 # Default value for :linked_files is []
-set :linked_files, %w(config/database.yml config/secrets.yml config/sunspot.yml config/datacite.yml config/storage.yml config/master.key)
+set :linked_files, %w(config/database.yml config/secrets.yml config/sunspot.yml config/datacite.yml config/storage.yml config/master.key config/credentials.yml.enc)
 
 # Legacy source-based Capistrano release symlinks (not used by docker:deploy).
 # Default value for linked_dirs is []
