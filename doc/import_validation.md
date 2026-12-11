@@ -48,7 +48,10 @@ the interview data may change between checking and importing.
   have the same number of entries as the duration list. ODT segment timestamps
   are generated from the text rather than supplied in the file.
 - **Edit tables:** tape numbers must be positive integers. References-only imports
-  must match exactly one existing segment by tape and timestamp.
+  must match exactly one existing segment by tape and timestamp. In both modes,
+  every register-link ID must identify an entry in the interview's project.
+  Separate multiple IDs with `#`; surrounding whitespace is trimmed. Missing,
+  malformed, and other-project IDs block the import and are reported by row.
 
 Transcript uploads also check that the destination language is assigned to the
 interview and permitted for transcript import. Tapes and speaker mappings are

@@ -51,10 +51,10 @@ class EditTableImport
     end
   end
 
-  # Checks the table and references-only targets without writing to the database.
+  # Checks timestamps, project-owned register links, and references-only targets without writing.
   #
   # @return [Array<Hash>] Validated table rows
-  # @raise [Timecode::ImportFormatError] If timestamps or targets are invalid
+  # @raise [Timecode::ImportFormatError] If timestamps, register links, or targets are invalid
   def validate!
     self.sheet = parse_sheet
     proposed = TranscriptImportContributions.resolve(interview, @options[:contributions_attributes])
@@ -118,7 +118,7 @@ class EditTableImport
   # @return [void]
   # @raise [Timecode::ImportFormatError] If any row is invalid or ambiguous
   def validate_rows!
-    errors = []
+    errors = registry_reference_issues
     errors << ImportValidation.issue('edit_table.empty') if sheet.empty?
 
     previous = {}
@@ -168,24 +168,49 @@ class EditTableImport
     raise Timecode::ImportFormatError.new(errors) if errors.any?
   end
 
+  # Resolves all supplied register IDs in one project-scoped lookup before any writes.
+  # Keeps resolved records on each row for reuse when creating links.
+  # @return [Array<Hash>] Row-specific issues for missing, foreign, or malformed IDs
+  def registry_reference_issues
+    row_ids = sheet.map do |row|
+      value = row[:registry_references].to_s
+      value.blank? ? [] : value.split('#', -1).map(&:strip).uniq
+    end
+    ids = row_ids.flatten.grep(/\A[1-9][0-9]*\z/).uniq
+    entries = interview.project.registry_entries.where(id: ids).index_by { |entry| entry.id.to_s }
+    sheet.each_with_index.filter_map do |row, index|
+      missing = row_ids[index].reject { |id| entries.key?(id) }
+      row[:registry_entries] = entries.values_at(*row_ids[index]).compact
+      next if missing.empty?
+
+      ImportValidation.issue(
+        'registry.entries_not_found',
+        params: { ids: missing.join(', ') },
+        location: { row: index + 2, tape: row[:tape_number], field: 'registry_references' }
+      )
+    end
+  end
+
+  # Creates links using the project-owned entries resolved during validation.
+  # @param row [Hash] Validated row with resolved register entries
+  # @param interview [Interview] Authorized destination interview
+  # @param ref_object [Segment] Segment receiving the links
+  # @return [void]
   def create_references(row, interview, ref_object)
-    row[:registry_references] && row[:registry_references].split('#').each do |registry_entry_id|
-      registry_entry = interview.project.registry_entries.find_by(id: registry_entry_id)
-      if registry_entry
-        RegistryReference.create!(
-          registry_entry_id: registry_entry_id,
-          ref_object_id: ref_object.id,
-          ref_object_type: ref_object.class.name,
-          ref_position: 0,
-          original_descriptor: "",
-          ref_details: "",
-          ref_comments: "",
-          ref_info: "",
-          workflow_state: "checked",
-          interview_id: interview.id
-        )
-        registry_entry && registry_entry.touch
-      end
+    row.fetch(:registry_entries).each do |registry_entry|
+      RegistryReference.create!(
+        registry_entry: registry_entry,
+        ref_object_id: ref_object.id,
+        ref_object_type: ref_object.class.name,
+        ref_position: 0,
+        original_descriptor: '',
+        ref_details: '',
+        ref_comments: '',
+        ref_info: '',
+        workflow_state: 'checked',
+        interview_id: interview.id
+      )
+      registry_entry.touch
     end
   end
 

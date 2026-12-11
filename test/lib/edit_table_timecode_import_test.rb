@@ -133,22 +133,90 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     end
   end
 
+  test 'register validation uses one project lookup and imports resolved links' do
+    entry = DataHelper.registry_entry_with_names(@project)
+    queries = []
+    subscriber = lambda do |*event|
+      sql = event.last[:sql]
+      queries << sql if sql.match?(/\ASELECT.*FROM [`"]registry_entries[`"] /i)
+    end
+    with_table(['00:00:01.000', '00:00:02.000'],
+      registry_references: [" #{entry.id} # #{entry.id} ", entry.id.to_s]) do |path|
+      importer = EditTableImport.new(@interview, path, :de)
+      ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') { importer.validate! }
+      assert_equal 1, queries.size
+      assert importer.sheet.all? { |row| row[:registry_entries] == [entry] }
+      importer.process
+      @interview.segments.reload.each do |segment|
+        assert_equal [entry.id], RegistryReference.where(ref_object: segment).pluck(:registry_entry_id)
+      end
+    end
+  end
+
+  test 'references-only import adds valid project links while retaining segments' do
+    entry = DataHelper.registry_entry_with_names(@project)
+    segment = @interview.segments.first
+    original_segments = @interview.segments.pluck(:id)
+    with_table([segment.timecode], registry_references: [entry.id.to_s]) do |path|
+      EditTableImport.new(@interview, path, :de, true).process
+    end
+    assert_equal original_segments, @interview.segments.pluck(:id)
+    assert RegistryReference.exists?(ref_object: segment, registry_entry_id: entry.id)
+  end
+
+  test 'invalid register links block full and references-only imports before writes' do
+    foreign = DataHelper.registry_entry_with_names(Project.find_by!(shortname: 'ohd'))
+    missing = RegistryEntry.maximum(:id) + 1
+    segment = @interview.segments.first
+    original_tapes = @interview.tapes.pluck(:id)
+    original_segments = @interview.segments.pluck(:id)
+    original_links = RegistryReference.count
+    [false, true].each do |only_references|
+      with_table([segment.timecode], registry_references: ["#{foreign.id}##{missing}#invalid"]) do |path|
+        error = assert_raises(Timecode::ImportFormatError) do
+          EditTableImport.new(@interview, path, :de, only_references).process
+        end
+        issue = error.issues.sole
+        assert_equal 'registry.entries_not_found', issue[:code]
+        [foreign.id.to_s, missing.to_s, 'invalid'].each { |id| assert_includes issue[:params][:ids], id }
+        assert_equal({ row: 2, tape: '1', field: 'registry_references' }, issue[:location])
+      end
+      assert_equal original_tapes, @interview.tapes.pluck(:id)
+      assert_equal original_segments, @interview.segments.pluck(:id)
+      assert_equal original_links, RegistryReference.count
+    end
+  end
+
+  test 'register issues include every affected row alongside timestamp errors' do
+    with_table(['invalid', '00:00:02.000'], registry_references: ['bad', 'other']) do |path|
+      error = assert_raises(Timecode::ImportFormatError) do
+        EditTableImport.new(@interview, path, :de).validate!
+      end
+      links = error.issues.select { |issue| issue[:code] == 'registry.entries_not_found' }
+      assert_equal [2, 3], links.map { |issue| issue[:location][:row] }
+      assert_includes error.issues.pluck(:code), 'timecode.milliseconds_format'
+    end
+  end
+
   private
 
   # Writes an editing table with the interview's exported headers.
   # @param timecodes [Array<String>] Timecodes to place in consecutive rows
   # @param tape_numbers [Array<Integer>, nil] Optional tape number for each row
   # @param speakers [Array<String>, nil] Optional speaker designation for each row
+  # @param registry_references [Array<String>, nil] Register IDs for each row, separated by #
   # @param delimiter [String] CSV column separator
   # @yieldparam path [String] Temporary CSV path
   # @return [void]
-  def with_table(timecodes, tape_numbers: nil, speakers: nil, delimiter: CSV_OPTIONS.fetch(:col_sep))
+  def with_table(timecodes, tape_numbers: nil, speakers: nil, registry_references: nil, delimiter: CSV_OPTIONS.fetch(:col_sep))
     Tempfile.create(['edit-table', '.csv']) do |file|
       header = CSV.parse(EditTableImportTemplate.new(@interview, :de).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS.merge(col_sep: delimiter))
       csv << header
       timecodes.each_with_index do |timecode, index|
-        csv << [tape_numbers ? tape_numbers[index] : 1, timecode, speakers ? speakers[index] : 'INT']
+        values = [tape_numbers ? tape_numbers[index] : 1, timecode, speakers ? speakers[index] : 'INT']
+        values[@interview.edit_table_header_columns.index('registry_references')] = registry_references[index] if registry_references
+        csv << values
       end
       csv.flush
       yield file.path
