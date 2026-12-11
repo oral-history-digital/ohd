@@ -10,8 +10,8 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
-  create_table "access_configs", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_100000) do
+  create_table "access_configs", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "project_id", null: false
     t.text "organization"
     t.text "job_description"
@@ -45,13 +45,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true, length: 191
   end
 
-  create_table "active_storage_variant_records", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "active_storage_variant_records", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.string "variation_digest", null: false
     t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
   end
 
-  create_table "affiliate_translations", charset: "utf8mb3", force: :cascade do |t|
+  create_table "affiliate_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "affiliate_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
@@ -63,7 +63,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["locale"], name: "index_affiliate_translations_on_locale"
   end
 
-  create_table "affiliates", charset: "utf8mb3", force: :cascade do |t|
+  create_table "affiliates", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "type"
     t.string "name_type"
     t.integer "project_id"
@@ -97,7 +97,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["segment_id"], name: "index_annotations_on_segment_id"
   end
 
-  create_table "archiving_batches", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "archiving_batches", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "number", null: false
     t.bigint "project_id", null: false
     t.timestamp "created_at"
@@ -105,15 +105,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["project_id"], name: "index_archiving_batches_on_project_id"
   end
 
-  create_table "archiving_batches_interviews", id: false, charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "archiving_batches_interviews", id: false, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "interview_id", null: false
     t.bigint "archiving_batch_id", null: false
     t.index ["archiving_batch_id"], name: "index_archiving_batches_interviews_on_archiving_batch_id"
   end
 
-  create_table "banners", charset: "utf8mb3", force: :cascade do |t|
-    t.text "message_en"
-    t.text "message_de"
+  create_table "banners", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
+    t.text "message_en", size: :medium
+    t.text "message_de", size: :medium
     t.boolean "active", default: false, null: false
     t.datetime "start_date", default: -> { "CURRENT_TIMESTAMP(6)" }, null: false
     t.datetime "end_date", default: -> { "(now() + interval 10 day)" }, null: false
@@ -230,7 +230,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["priority", "run_at"], name: "delayed_jobs_priority"
   end
 
-  create_table "event_translations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "event_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "event_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
@@ -241,7 +241,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["locale"], name: "index_event_translations_on_locale"
   end
 
-  create_table "event_type_translations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "event_type_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "event_type_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
@@ -252,7 +252,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["locale"], name: "index_event_type_translations_on_locale"
   end
 
-  create_table "event_types", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "event_types", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "code", null: false
     t.bigint "project_id", null: false
     t.datetime "created_at", precision: nil, null: false
@@ -260,7 +260,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["project_id"], name: "index_event_types_on_project_id"
   end
 
-  create_table "events", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "events", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.date "start_date", null: false
     t.date "end_date", null: false
     t.bigint "event_type_id", null: false
@@ -292,7 +292,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.string "internal_name"
   end
 
-  create_table "help_text_translations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "help_text_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "help_text_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", precision: nil, null: false
@@ -304,30 +304,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["locale"], name: "index_help_text_translations_on_locale"
   end
 
-  create_table "help_texts", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "help_texts", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "code", null: false
     t.text "description"
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
   end
 
-  create_table "homepage_block_translations", charset: "utf8mb3", force: :cascade do |t|
+  create_table "homepage_block_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "homepage_block_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "heading"
-    t.text "text"
+    t.text "text", size: :medium
     t.string "button_primary_label"
     t.string "button_secondary_label"
     t.string "image_alt"
-    t.text "button_primary_description"
-    t.text "button_secondary_description"
+    t.text "button_primary_description", size: :medium
+    t.text "button_secondary_description", size: :medium
     t.index ["homepage_block_id"], name: "index_homepage_block_translations_on_homepage_block_id"
     t.index ["locale"], name: "index_homepage_block_translations_on_locale"
   end
 
-  create_table "homepage_blocks", charset: "utf8mb3", force: :cascade do |t|
+  create_table "homepage_blocks", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "instance_setting_id", null: false
     t.string "code", null: false
     t.integer "position", default: 0, null: false
@@ -350,7 +350,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["importable_id", "importable_type"], name: "index_imports_on_importable_id_and_importable_type", length: { importable_type: 191 }
   end
 
-  create_table "instance_settings", charset: "utf8mb3", force: :cascade do |t|
+  create_table "instance_settings", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "singleton_key", default: "default", null: false
     t.bigint "umbrella_project_id", null: false
     t.datetime "created_at", null: false
@@ -359,7 +359,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["umbrella_project_id"], name: "index_instance_settings_on_umbrella_project_id"
   end
 
-  create_table "institution_projects", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "institution_projects", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "institution_id"
     t.integer "project_id"
     t.datetime "created_at", precision: nil, null: false
@@ -368,7 +368,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["project_id", "institution_id"], name: "index_institution_projects_on_project_id_and_institution_id"
   end
 
-  create_table "institution_translations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "institution_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "institution_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", precision: nil, null: false
@@ -380,7 +380,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["locale"], name: "index_institution_translations_on_locale"
   end
 
-  create_table "institutions", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "institutions", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "shortname"
     t.string "street"
     t.string "zip"
@@ -398,7 +398,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.integer "projects_count", default: 0, null: false
   end
 
-  create_table "interview_languages", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "interview_languages", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "interview_id", null: false
     t.integer "language_id", null: false
     t.string "spec"
@@ -407,7 +407,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["interview_id", "spec", "language_id"], name: "index_interview_languages_on_interview_spec_language"
   end
 
-  create_table "interview_permissions", charset: "utf8mb3", force: :cascade do |t|
+  create_table "interview_permissions", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "interview_id"
     t.integer "user_id"
     t.string "action_name"
@@ -486,7 +486,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.datetime "updated_at", precision: nil
   end
 
-  create_table "map_section_translations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "map_section_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "map_section_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", precision: nil, null: false
@@ -497,7 +497,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["map_section_id"], name: "index_map_section_translations_on_map_section_id"
   end
 
-  create_table "map_sections", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "map_sections", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "name", null: false
     t.decimal "corner1_lat", precision: 10, scale: 6, null: false
     t.decimal "corner1_lon", precision: 10, scale: 6, null: false
@@ -508,19 +508,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["project_id"], name: "index_map_sections_on_project_id"
   end
 
-  create_table "material_translations", charset: "utf8mb3", force: :cascade do |t|
+  create_table "material_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "material_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "title"
-    t.text "description"
+    t.text "description", size: :medium
     t.index ["locale"], name: "index_material_translations_on_locale"
     t.index ["material_id", "locale"], name: "index_material_translations_on_ass_id_and_locale", unique: true
     t.index ["material_id"], name: "index_material_translations_on_material_id"
   end
 
-  create_table "materials", charset: "utf8mb3", force: :cascade do |t|
+  create_table "materials", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "attachable_type"
     t.bigint "attachable_id"
     t.string "workflow_state", default: "unshared", null: false
@@ -574,7 +574,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["ref_object_type", "use_in_map_search"], name: "index_metadata_fields_on_ref_object_type_and_use_in_map_search"
   end
 
-  create_table "norm_data", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "norm_data", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "nid"
     t.integer "registry_entry_id"
     t.datetime "created_at", precision: nil, null: false
@@ -582,7 +582,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.integer "norm_data_provider_id"
   end
 
-  create_table "norm_data_providers", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "norm_data_providers", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "name"
     t.string "api_name"
     t.string "url_without_id"
@@ -590,7 +590,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.datetime "updated_at", precision: nil, null: false
   end
 
-  create_table "normdata_api_statistics", charset: "utf8mb3", force: :cascade do |t|
+  create_table "normdata_api_statistics", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "search_term"
     t.string "saved_entry"
     t.integer "registry_entry_id"
@@ -598,7 +598,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.datetime "updated_at", null: false
   end
 
-  create_table "oauth_access_grants", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "oauth_access_grants", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "resource_owner_id", null: false
     t.bigint "application_id", null: false
     t.string "token", null: false
@@ -612,7 +612,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["token"], name: "index_oauth_access_grants_on_token", unique: true
   end
 
-  create_table "oauth_access_tokens", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "oauth_access_tokens", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "resource_owner_id"
     t.bigint "application_id"
     t.string "token", null: false
@@ -627,7 +627,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["token"], name: "index_oauth_access_tokens_on_token", unique: true
   end
 
-  create_table "oauth_applications", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "oauth_applications", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "name", null: false
     t.string "uid", null: false
     t.string "secret", null: false
@@ -639,7 +639,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["uid"], name: "index_oauth_applications_on_uid", unique: true
   end
 
-  create_table "oauth_openid_requests", charset: "utf8mb3", force: :cascade do |t|
+  create_table "oauth_openid_requests", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "access_grant_id", null: false
     t.string "nonce", null: false
     t.index ["access_grant_id"], name: "index_oauth_openid_requests_on_access_grant_id"
@@ -794,7 +794,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.datetime "updated_at", precision: nil, null: false
   end
 
-  create_table "registry_entry_translations", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "registry_entry_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "registry_entry_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", precision: nil, null: false
@@ -827,7 +827,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["registry_name_id"], name: "index_registry_name_translations_on_registry_name_id"
   end
 
-  create_table "registry_name_type_translations", charset: "utf8mb3", force: :cascade do |t|
+  create_table "registry_name_type_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "registry_name_type_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
@@ -909,7 +909,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["role_id"], name: "index_role_permissions_on_role_id"
   end
 
-  create_table "role_translations", charset: "utf8mb3", force: :cascade do |t|
+  create_table "role_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "role_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
@@ -964,7 +964,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["timecode"], name: "index_segments_on_timecode"
   end
 
-  create_table "sessions", charset: "utf8mb4", collation: "utf8mb4_general_ci", force: :cascade do |t|
+  create_table "sessions", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "session_id", null: false
     t.text "data"
     t.datetime "created_at", null: false
@@ -1078,18 +1078,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.datetime "updated_at", precision: nil, null: false
   end
 
-  create_table "translation_value_translations", charset: "utf8mb3", force: :cascade do |t|
+  create_table "translation_value_translations", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "translation_value_id", null: false
     t.string "locale", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.text "value"
+    t.text "value", size: :medium
     t.index ["locale"], name: "index_translation_value_translations_on_locale"
     t.index ["translation_value_id", "locale"], name: "index_translation_value_translations_on_ass_id_and_locale", unique: true
     t.index ["translation_value_id"], name: "index_translation_value_translations_on_translation_value_id"
   end
 
-  create_table "translation_values", charset: "utf8mb3", force: :cascade do |t|
+  create_table "translation_values", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "key"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -1246,7 +1246,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true, length: 191
   end
 
-  create_table "webauthn_credentials", charset: "utf8mb3", force: :cascade do |t|
+  create_table "webauthn_credentials", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.integer "user_id", null: false
     t.string "external_id", null: false
     t.string "public_key", null: false

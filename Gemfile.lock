@@ -1,11 +1,4 @@
 GIT
-  remote: https://github.com/grgr/oai_repository
-  revision: 519d166cd787c2895d1ab790a6627593cb0ae813
-  specs:
-    oai_repository (0.9.6)
-      oai
-
-GIT
   remote: https://github.com/grgr/kamal_podman.git
   revision: 634cc25464d7de2a2cc7e2afa77632bda00f4312
   branch: main
@@ -14,6 +7,13 @@ GIT
       activesupport (>= 7.0)
       kamal (= 2.12.0)
       zeitwerk (>= 2.6.18, < 3.0)
+
+GIT
+  remote: https://github.com/grgr/oai_repository
+  revision: 519d166cd787c2895d1ab790a6627593cb0ae813
+  specs:
+    oai_repository (0.9.6)
+      oai
 
 GEM
   remote: https://rubygems.org/
