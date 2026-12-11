@@ -74,6 +74,7 @@ export function TextPage({ code }) {
         <ScrollToTop>
             <div className="wrapper-content register">
                 <div
+                    dir="auto"
                     dangerouslySetInnerHTML={{
                         __html: sanitizeHtml(text?.text, 'RICH_TEXT'),
                     }}
