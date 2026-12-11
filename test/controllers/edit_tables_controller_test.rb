@@ -83,6 +83,18 @@ class EditTablesControllerTest < ActionController::TestCase
     assert_equal '00:61:00.000', result['issues'].first['params']['value']
   end
 
+  test 'pre-check reports invalid register links without writes' do
+    with_validation_table('00:00:01.000', registry_references: 'missing') do |parameters, project|
+      assert_read_only_validation(parameters, project)
+    end
+    assert_response :unprocessable_entity
+    issue = JSON.parse(response.body)['issues'].sole
+    assert_equal 'registry.entries_not_found', issue['code']
+    assert_equal 2, issue['location']['row']
+    assert_equal 'registry_references', issue['location']['field']
+    assert_includes issue['params']['ids'], 'missing'
+  end
+
   test 'speaker discovery uses the edit table headers without validating timestamps or writing' do
     with_validation_table('invalid') do |parameters, project|
       assert_read_only_validation(parameters, project, action: :speakers)
@@ -162,10 +174,11 @@ class EditTablesControllerTest < ActionController::TestCase
 
   # Builds a CSV from the interview's actual export headers.
   # @param timecode [String] Timecode to validate
+  # @param registry_references [String, nil] Register IDs to check
   # @yieldparam parameters [Hash] Upload request
   # @yieldparam project [Project] Destination project
   # @return [void]
-  def with_validation_table(timecode)
+  def with_validation_table(timecode, registry_references: nil)
     project = Project.find_by!(shortname: 'test')
     interview = project.interviews.first
     sign_in User.find_by!(email: 'alice@example.com')
@@ -173,7 +186,9 @@ class EditTablesControllerTest < ActionController::TestCase
       header = CSV.parse(EditTableImportTemplate.new(interview, :en).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS)
       csv << header
-      csv << [1, timecode, 'INT']
+      values = [1, timecode, 'INT']
+      values[interview.edit_table_header_columns.index('registry_references')] = registry_references if registry_references
+      csv << values
       csv.flush
       yield({
         format: :json, locale: 'en', edit_table: {
