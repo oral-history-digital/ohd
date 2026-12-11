@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Reports unusually long segments and potentially partial transcripts without changing data.
+# Reports unusually long segments and incomplete transcripts or translations without changing data.
 # Call only after validating the uploaded rows and scoping tapes to the authorized interview.
 class ImportPlausibilityWarnings
   LONG_SEGMENT_DURATION = 10 * 60
@@ -27,19 +27,40 @@ class ImportPlausibilityWarnings
     warnings
   end
 
-  # Checks each uploaded tape against existing durations before a full edit-table replacement.
+  # Checks tape timing and missing assigned translations before a full edit-table replacement.
   # Sparse references-only uploads are skipped; known durations are needed only for final boundaries.
   # @param interview [Interview] Authorized destination interview
   # @param rows [Array<Hash>] Validated edit-table rows
   # @param only_references [Boolean] Whether the upload only updates references
-  # @return [Array<Hash>] Non-blocking warnings for tapes represented in the file
+  # @return [Array<Hash>] Non-blocking timing and translation-completeness warnings
   def self.for_edit_table(interview, rows, only_references: false)
     return [] if only_references
 
     tapes = interview.tapes.index_by(&:number)
     located_rows = rows.each_with_index.map { |row, index| row.merge(location: { row: index + 2 }) }
-    located_rows.group_by { |row| row[:tape_number].to_i }.flat_map do |number, tape_rows|
+    warnings = located_rows.group_by { |row| row[:tape_number].to_i }.flat_map do |number, tape_rows|
       for_tape(tapes[number], tape_rows, replacement: :interview)
+    end
+    warnings + missing_translation_warnings(interview, located_rows)
+  end
+
+  # Groups missing translations by assigned language, showing at most ten source rows per warning.
+  # Rows without original transcript text do not require a translation.
+  # @param interview [Interview] Authorized interview with assigned translation languages
+  # @param rows [Array<Hash>] Validated rows with source locations
+  # @return [Array<Hash>] One non-blocking warning per incomplete language
+  private_class_method def self.missing_translation_warnings(interview, rows)
+    Language.where(code: interview.translation_alpha3s.compact).includes(:translations).filter_map do |language|
+      missing = rows.select do |row|
+        row[:transcript].present? && row["translation_#{language.code}".to_sym].blank?
+      end
+      next if missing.empty?
+
+      ImportValidation.issue(
+        'plausibility.missing_translations',
+        params: { language: language.name.presence || language.code, count: missing.size,
+                  rows: missing.first(10).map { |row| row.fetch(:location).fetch(:row) }.join(', ') }
+      )
     end
   end
 

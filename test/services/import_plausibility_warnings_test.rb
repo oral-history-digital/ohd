@@ -48,10 +48,10 @@ class ImportPlausibilityWarningsTest < ActiveSupport::TestCase
   end
 
   test 'edit-table warnings stay within uploaded tapes belonging to the interview' do
-    interview = Struct.new(:tapes).new([
+    interview = Struct.new(:tapes, :translation_alpha3s).new([
       Tape.new(number: 1, duration: 3600),
       Tape.new(number: 2, duration: 300)
-    ])
+    ], [])
     rows = [1, 2, 3].map { |number| { tape_number: number, timecode: '00:05:00.000' } }
     warnings = ImportPlausibilityWarnings.for_edit_table(interview, rows)
     assert_equal %w[plausibility.long_final_segment plausibility.replace_interview], warnings.pluck(:code)
@@ -103,7 +103,7 @@ class ImportPlausibilityWarningsTest < ActiveSupport::TestCase
   end
 
   test 'edit-table interval warnings remain separated by tape when durations are unknown' do
-    interview = Struct.new(:tapes).new([Tape.new(number: 1), Tape.new(number: 2)])
+    interview = Struct.new(:tapes, :translation_alpha3s).new([Tape.new(number: 1), Tape.new(number: 2)], [])
     rows = [
       { tape_number: 1, timecode: '00:00:00.000' },
       { tape_number: 2, timecode: '00:00:00.000' },
@@ -113,6 +113,43 @@ class ImportPlausibilityWarningsTest < ActiveSupport::TestCase
     warnings = ImportPlausibilityWarnings.for_edit_table(interview, rows)
     assert_equal %w[plausibility.long_segment_gap plausibility.replace_interview], warnings.pluck(:code)
     assert_equal({ row: 2, tape: 1 }, warnings.first[:location])
+  end
+
+  test 'missing translations are grouped by assigned language and ignore blank source rows' do
+    Language.find_or_create_by!(code: 'ger') { |language| language.name = 'German' }
+    interview = Struct.new(:tapes, :translation_alpha3s).new([], %w[eng ger])
+    rows = [
+      { transcript: 'Original', translation_eng: 'English', translation_ger: ' ' },
+      { transcript: 'More', translation_ger: 'Deutsch' },
+      { transcript: 'Last', translation_eng: ' ', translation_ger: 'Deutsch' },
+      { transcript: ' ' },
+      { transcript: nil }
+    ].each_with_index.map { |row, i| row.merge(tape_number: 1, timecode: format('00:00:%02d.000', i)) }
+    warnings = ImportPlausibilityWarnings.for_edit_table(interview, rows)
+    assert_equal ['plausibility.missing_translations'] * 2, warnings.pluck(:code)
+    by_language = warnings.index_by { |warning| warning[:params][:language] }
+    english = by_language.fetch(Language.find_by!(code: 'eng').name)
+    german = by_language.fetch(Language.find_by!(code: 'ger').name)
+    assert_equal 2, english[:params][:count]
+    assert_equal '3, 4', english[:params][:rows]
+    assert_equal 1, german[:params][:count]
+    assert_equal '2', german[:params][:rows]
+    assert_empty ImportPlausibilityWarnings.for_edit_table(interview, rows, only_references: true)
+    interview.translation_alpha3s = []
+    assert_empty ImportPlausibilityWarnings.for_edit_table(interview, rows)
+  end
+
+  test 'missing translation summaries limit row examples while counting all omissions across tapes' do
+    interview = Struct.new(:tapes, :translation_alpha3s).new([], ['eng'])
+    rows = 12.times.map do |i|
+      { transcript: 'Original', tape_number: i.even? ? 1 : 2, timecode: format('00:00:%02d.000', i) }
+    end
+    warning = ImportPlausibilityWarnings.for_edit_table(interview, rows).sole
+    assert_equal 12, warning[:params][:count]
+    assert_equal (2..11).to_a.join(', '), warning[:params][:rows]
+    assert_empty warning[:location]
+    rows.each { |row| row[:translation_eng] = 'Translated' }
+    assert_empty ImportPlausibilityWarnings.for_edit_table(interview, rows)
   end
 
 end

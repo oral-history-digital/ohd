@@ -83,6 +83,31 @@ class EditTablesControllerTest < ActionController::TestCase
     assert_equal '00:61:00.000', result['issues'].first['params']['value']
   end
 
+  test 'pre-check warns about missing assigned translations without blocking or writing' do
+    interview = Project.find_by!(shortname: 'test').interviews.first
+    interview.interview_languages.where("spec like '%_translation'").destroy_all
+    language = Language.find_or_create_by!(code: 'ger') { |record| record.name = 'German' }
+    interview.interview_languages.create!(language: language, spec: 'primary_translation')
+    with_validation_table('00:00:01.000', transcript: 'Original text') do |parameters, project|
+      tape = interview.tapes.find_by!(number: 1)
+      tape.segments.find_or_create_by!(interview: interview, timecode: '00:00:01.000')
+      assert_read_only_validation(parameters, project)
+      assert_response :ok
+      result = JSON.parse(response.body)
+      assert_equal true, result['valid']
+      assert_empty result['issues']
+      warning = result['warnings'].sole
+      assert_equal 'plausibility.missing_translations', warning['code']
+      assert_equal 1, warning['params']['count']
+      assert_equal '2', warning['params']['rows']
+      assert_equal language.name, warning['params']['language']
+      parameters[:edit_table][:only_references] = 'true'
+      assert_read_only_validation(parameters, project)
+      assert_response :ok
+      assert_empty JSON.parse(response.body)['warnings']
+    end
+  end
+
   test 'pre-check reports invalid register links without writes' do
     with_validation_table('00:00:01.000', registry_references: 'missing') do |parameters, project|
       assert_read_only_validation(parameters, project)
@@ -174,11 +199,12 @@ class EditTablesControllerTest < ActionController::TestCase
 
   # Builds a CSV from the interview's actual export headers.
   # @param timecode [String] Timecode to validate
+  # @param transcript [String, nil] Original transcript text
   # @param registry_references [String, nil] Register IDs to check
   # @yieldparam parameters [Hash] Upload request
   # @yieldparam project [Project] Destination project
   # @return [void]
-  def with_validation_table(timecode, registry_references: nil)
+  def with_validation_table(timecode, registry_references: nil, transcript: nil)
     project = Project.find_by!(shortname: 'test')
     interview = project.interviews.first
     sign_in User.find_by!(email: 'alice@example.com')
@@ -186,7 +212,7 @@ class EditTablesControllerTest < ActionController::TestCase
       header = CSV.parse(EditTableImportTemplate.new(interview, :en).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS)
       csv << header
-      values = [1, timecode, 'INT']
+      values = [1, timecode, 'INT', transcript]
       values[interview.edit_table_header_columns.index('registry_references')] = registry_references if registry_references
       csv << values
       csv.flush
