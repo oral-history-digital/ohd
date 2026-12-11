@@ -108,6 +108,30 @@ class EditTablesControllerTest < ActionController::TestCase
     end
   end
 
+  test 'pre-check warns about interleaved tapes without rejecting valid timestamps' do
+    with_validation_table(['00:00:01.000', '00:00:01.000', '00:00:02.000'], tape_numbers: [5, 3, 5]) do |parameters, project|
+      assert_read_only_validation(parameters, project)
+    end
+    assert_response :ok
+    result = JSON.parse(response.body)
+    assert_equal true, result['valid']
+    assert_empty result['issues']
+    warning = result['warnings'].sole
+    assert_equal 'plausibility.tape_order', warning['code']
+    assert_equal({ 'row' => 3, 'tape' => 3 }, warning['location'])
+    assert_equal 5, warning['params']['previous']
+  end
+
+  test 'decreasing timestamps within a tape still block the pre-check' do
+    with_validation_table(['00:00:02.000', '00:00:01.000'], tape_numbers: [5, 5]) do |parameters, project|
+      assert_read_only_validation(parameters, project)
+    end
+    assert_response :unprocessable_entity
+    result = JSON.parse(response.body)
+    assert_equal false, result['valid']
+    assert_equal 'timecode.out_of_order', result['issues'].sole['code']
+  end
+
   test 'pre-check reports invalid register links without writes' do
     with_validation_table('00:00:01.000', registry_references: 'missing') do |parameters, project|
       assert_read_only_validation(parameters, project)
@@ -198,13 +222,14 @@ class EditTablesControllerTest < ActionController::TestCase
   private
 
   # Builds a CSV from the interview's actual export headers.
-  # @param timecode [String] Timecode to validate
+  # @param timecode [String, Array<String>] Timecodes to validate
+  # @param tape_numbers [Array<Integer>, nil] Tape number for each row
   # @param transcript [String, nil] Original transcript text
   # @param registry_references [String, nil] Register IDs to check
   # @yieldparam parameters [Hash] Upload request
   # @yieldparam project [Project] Destination project
   # @return [void]
-  def with_validation_table(timecode, registry_references: nil, transcript: nil)
+  def with_validation_table(timecode, registry_references: nil, transcript: nil, tape_numbers: nil)
     project = Project.find_by!(shortname: 'test')
     interview = project.interviews.first
     sign_in User.find_by!(email: 'alice@example.com')
@@ -212,9 +237,11 @@ class EditTablesControllerTest < ActionController::TestCase
       header = CSV.parse(EditTableImportTemplate.new(interview, :en).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS)
       csv << header
-      values = [1, timecode, 'INT', transcript]
-      values[interview.edit_table_header_columns.index('registry_references')] = registry_references if registry_references
-      csv << values
+      Array(timecode).each_with_index do |timestamp, index|
+        values = [tape_numbers ? tape_numbers[index] : 1, timestamp, 'INT', transcript]
+        values[interview.edit_table_header_columns.index('registry_references')] = registry_references if registry_references
+        csv << values
+      end
       csv.flush
       yield({
         format: :json, locale: 'en', edit_table: {
