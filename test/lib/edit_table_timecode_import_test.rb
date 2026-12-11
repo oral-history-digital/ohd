@@ -101,6 +101,21 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     end
   end
 
+  test 'interleaved tape rows retain their explicit tape assignments' do
+    timecodes = ['00:00:01.000', '00:00:02.000', '00:00:03.000']
+    with_table(timecodes, tape_numbers: [5, 3, 5]) do |path|
+      importer = EditTableImport.new(@interview, path, :de)
+      assert_equal [5, 3, 5], importer.validate!.map { |row| row[:tape_number].to_i }
+
+      importer.process
+
+      segments = @interview.segments.reload.order(:timecode)
+      assert_equal timecodes, segments.map(&:timecode)
+      assert_equal [5, 3, 5], segments.map { |segment| segment.tape.number }
+      assert_equal [5, 3, 5], segments.map(&:tape_nbr)
+    end
+  end
+
   test 'references-only imports do not disambiguate stored timestamps by speaker' do
     first_speaker, second_speaker = @interview.contributions.order(:id).to_a
     first_speaker.update!(speaker_designation: 'FIRST')
