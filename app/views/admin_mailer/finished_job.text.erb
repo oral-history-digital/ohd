@@ -25,6 +25,9 @@ Sie haben im Portal "<%= @project_name %>" folgenden Arbeitsschritt vorgenommen:
     <%= @error.backtrace[0..5] %>
   <% end %>
 <% else %>
+  <% if @import_warning_message %>
+  <%= @import_warning_message %>
+  <% end %>
   Bitte prüfen Sie Vollständigkeit und Korrektheit der importierten Daten.
 <% end %>
 

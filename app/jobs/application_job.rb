@@ -25,6 +25,7 @@ class ApplicationJob < ActiveJob::Base
       file: opts[:file_path],
       filename: opts[:filename],
       locale: opts[:locale],
+      warnings: @import_warnings
     ).finished_job.deliver_now if opts[:user]
 
     #WebNotificationsChannel.broadcast_to(

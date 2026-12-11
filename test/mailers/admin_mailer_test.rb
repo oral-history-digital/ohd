@@ -52,4 +52,26 @@ class AdminMailerTest < ActionMailer::TestCase
     end
     renderer.verify
   end
+  test 'omission summaries and details use recipient locale and escape HTML' do
+    @umbrella.update!(available_locales: %w[en de])
+    @user.update!(default_locale: 'de')
+    warning = ImportValidation.issue('registry.entries_skipped',
+      params: { count: 2, ids: '<script>bad</script>, 123' }, location: { row: 4, tape: 2 })
+    renderer = lambda do |issues, locale|
+      assert_equal 'de', locale
+      assert_equal 'registry.skipped_summary', issues.first[:code]
+      assert_equal 2, issues.first[:params][:count]
+      assert_equal warning, issues.last
+      "Completed with omissions\n<script>bad</script>"
+    end
+    ImportValidationMessages.stub(:render, renderer) do
+      message = AdminMailer.with(receiver: @user, project: @umbrella,
+        type: 'read_edit_table', warnings: [warning]).finished_job.message
+      assert_includes message.text_part.decoded, 'Completed with omissions'
+      assert_includes message.text_part.decoded, '<script>bad</script>'
+      assert_includes message.html_part.decoded, '&lt;script&gt;bad&lt;/script&gt;'
+      refute_includes message.html_part.decoded, '<script>'
+    end
+  end
+
 end
