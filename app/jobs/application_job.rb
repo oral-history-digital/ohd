@@ -19,11 +19,13 @@ class ApplicationJob < ActiveJob::Base
     AdminMailer.with(
       project: opts[:project],
       interview: opts[:interview],
+      tape_id: opts[:tape_id],
       receiver: opts[:user],
       type: job_type,
       file: opts[:file_path],
       filename: opts[:filename],
       locale: opts[:locale],
+      warnings: @import_warnings
     ).finished_job.deliver_now if opts[:user]
 
     #WebNotificationsChannel.broadcast_to(
@@ -44,6 +46,7 @@ class ApplicationJob < ActiveJob::Base
     AdminMailer.with(
       project: opts[:project],
       interview: opts[:interview],
+      tape_id: opts[:tape_id],
       receiver: opts[:user],
       type: job_type,
       file: opts[:file_path],
