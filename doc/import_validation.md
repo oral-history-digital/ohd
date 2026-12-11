@@ -74,6 +74,11 @@ The pre-check reports these non-blocking warnings:
   tape duration** before the stored tape end.
 
 Edit-table pre-checks apply the spreadsheet warnings separately for each tape.
+They also warn when a row contains original transcript text but no translation
+for an assigned translation language. Each language gets one warning with the
+total number of missing translations and up to 10 affected row numbers across
+all tapes. Blank original-text rows are excluded. Partial translations do not
+block import.
 References-only imports and ODT imports skip plausibility warnings. If warnings
 occur during replacement, the form also highlights the replacement scope.
 
