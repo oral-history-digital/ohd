@@ -215,6 +215,7 @@ module DataHelper
     TranslationValue.create_or_update_for_key('activerecord.attributes.interview.include_notes_in_transcript_pdf', {
       de: 'Hinweis im Transkript-PDF anzeigen', en: 'Show note in transcript PDF'
     })
+    TranslationValue.create_or_update_for_key('metadata_labels.notes', { de: 'Hinweis', en: 'Note' })
     TranslationValue.create_or_update_for_key('activerecord.attributes.person.title', {
       de: 'Titel', en: 'Title'
     })

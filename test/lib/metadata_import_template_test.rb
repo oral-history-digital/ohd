@@ -15,7 +15,8 @@ class MetadataImportTemplateTest < ActiveSupport::TestCase
       "Interview-ID", "Originalsignatur", "Sprache",
       "Zweite Sprache", "Erste Übersetzungssprache", "Zweite Übersetzungssprache", "Sammlung", 
       "Interview-Datum", "Veröffentlichungsjahr", "Medientyp", "Dauer", "Protokoll", 
-      "Beschreibung (Interview)", "Anzahl der Bänder", "Link", "Hinweis im Transkript-PDF anzeigen",
+      "Beschreibung (Interview)", "Anzahl der Bänder", "Link", "Hinweis",
+      "Hinweis im Transkript-PDF anzeigen",
       "Titel", "Vorname", "Nachname", "Geburtsname", "Weitere Namen", 
       "Weitere Vornamen", "Pseudonym Vorname", "Pseudonym Nachname", 
       "Pseudonym benutzen", "Personenbeschreibung", "Geschlecht", 
@@ -32,7 +33,8 @@ class MetadataImportTemplateTest < ActiveSupport::TestCase
       "Interview-ID", "Originalsignatur", "Sprache",
       "Zweite Sprache", "Erste Übersetzungssprache", "Zweite Übersetzungssprache", "Sammlung", 
       "Interview-Datum", "Veröffentlichungsjahr", "Medientyp", "Dauer", "Protokoll", 
-      "Beschreibung (Interview)", "Anzahl der Bänder", "Link", "Hinweis im Transkript-PDF anzeigen",
+      "Beschreibung (Interview)", "Anzahl der Bänder", "Link", "Hinweis",
+      "Hinweis im Transkript-PDF anzeigen",
       "Titel", "Vorname", "Nachname", "Geburtsname", "Weitere Namen", 
       "Weitere Vornamen", "Pseudonym Vorname", "Pseudonym Nachname", 
       "Pseudonym benutzen", "Personenbeschreibung", "Geschlecht", 
@@ -50,6 +52,7 @@ class MetadataImportTemplateTest < ActiveSupport::TestCase
     headers = MetadataImportTemplate.new(@project, :de).csv.parse_csv(col_sep: "\t")
 
     assert_includes headers, 'Titel'
+    assert_includes headers, 'Hinweis'
     assert_includes headers, 'Hinweis im Transkript-PDF anzeigen'
     assert_includes headers, 'Geburt Anzeigedatum'
     assert_includes headers, 'Geburt Anfangsdatum (mm/dd/yyyy)'

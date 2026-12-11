@@ -43,6 +43,7 @@ class MetadataImportTest < ActiveSupport::TestCase
     assert_equal "am Abend sah man die Wolken", interview.observations
     assert_equal 3, interview.tape_count
     assert_equal "ging ganz gut", interview.description
+    assert_equal "Ein Hinweis zum Import", interview.notes
 
     interviewee = interview.interviewees.first
     assert_equal 'Maria', interviewee.first_name
@@ -102,6 +103,7 @@ class MetadataImportTest < ActiveSupport::TestCase
     assert_equal 9600, interview.duration
     assert_equal "am Abend sah man die Schwalben", interview.observations
     assert_equal "ging besser", interview.description
+    assert_equal "Ein aktualisierter Hinweis", interview.notes
     assert_equal 5, interview.tape_count
 
     interviewee = interview.interviewees.first
@@ -153,6 +155,7 @@ class MetadataImportTest < ActiveSupport::TestCase
     row[headers.index('Interview-ID')] = "#{@project.shortname}901"
     row[headers.index('Titel')] = 'Prof.'
     row[headers.index('Medientyp')] = 'video'
+    row[headers.index('Hinweis')] = 'Ein Hinweis zum Transkript'
     row[headers.index('Hinweis im Transkript-PDF anzeigen')] = 'true'
     row[headers.index('Geburt Anzeigedatum')] = 'Frühjahr 1950'
     row[headers.index('Geburt Anfangsdatum (mm/dd/yyyy)')] = '03/04/1950'
@@ -163,12 +166,33 @@ class MetadataImportTest < ActiveSupport::TestCase
     MetadataImport.new(file, @project, :de).process
 
     interview = Interview.find_by_archive_id("#{@project.shortname}901")
+    assert_equal 'Ein Hinweis zum Transkript', interview.notes
     assert_equal true, interview.include_notes_in_transcript_pdf
     assert_equal 'professor', interview.interviewee.title
     event = interview.interviewee.events.find_by(event_type_id: event_type.id)
     assert_equal Date.new(1950, 3, 4), event.start_date
     assert_equal Date.new(1950, 3, 6), event.end_date
     assert_equal 'Frühjahr 1950', event.display_date(:de)
+  ensure
+    File.delete(file) if file && File.exist?(file)
+  end
+
+  test 'processing a row with an invalid archive_id fails with the archive_id and validation error' do
+    headers = MetadataImportTemplate.new(@project, :de).csv.parse_csv(col_sep: "\t")
+    row = Array.new(headers.length, '')
+    row[headers.index('Interview-ID')] = "#{@project.shortname}90001"
+    row[headers.index('Medientyp')] = 'video'
+    row[headers.index('Vorname')] = 'Maria'
+    row[headers.index('Nachname')] = 'Schmid'
+    file = 'test/files/metadata-invalid-archive-id-tmp.csv'
+    File.write(file, [headers, row].map { |r| r.join("\t") }.join("\n"))
+
+    error = assert_raises(RuntimeError) do
+      MetadataImport.new(file, @project, :de).process
+    end
+    assert_includes error.message, "#{@project.shortname}90001"
+    assert_includes error.message, "not a valid archive_id in this project"
+    assert_nil Interview.find_by_archive_id("#{@project.shortname}90001")
   ensure
     File.delete(file) if file && File.exist?(file)
   end

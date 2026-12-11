@@ -30,6 +30,7 @@ class MetadataExport
           interview.description(locale) && interview.description(locale).gsub(/[\r\n\t]/, ' '),
           interview.tape_count,
           interview.links&.join(', '),
+          interview.notes(locale) && interview.notes(locale).gsub(/[\r\n\t]/, ' '),
           interview.include_notes_in_transcript_pdf,
           MetadataImportTemplate.title_label(interview.interviewee.title, locale),
           interview.interviewee.first_name,
