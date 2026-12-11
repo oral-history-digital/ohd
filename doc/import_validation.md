@@ -79,7 +79,11 @@ for an assigned translation language. Each language gets one warning with the
 total number of missing translations and up to 10 affected row numbers across
 all tapes. Blank original-text rows are excluded. Partial translations do not
 block import.
-References-only imports and ODT imports skip plausibility warnings. If warnings
+Edit tables also show one non-blocking warning at the first row where the tape
+number decreases, including in references-only mode. Each row still uses its
+specified tape. Timestamp ordering within each tape remains mandatory.
+References-only imports skip timing and translation-completeness warnings; ODT
+imports skip all plausibility warnings. If warnings
 occur during replacement, the form also highlights the replacement scope.
 
 ## Errors and data safety

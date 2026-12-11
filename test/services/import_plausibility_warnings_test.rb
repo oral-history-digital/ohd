@@ -111,7 +111,7 @@ class ImportPlausibilityWarningsTest < ActiveSupport::TestCase
       { tape_number: 2, timecode: '00:10:00.000' }
     ]
     warnings = ImportPlausibilityWarnings.for_edit_table(interview, rows)
-    assert_equal %w[plausibility.long_segment_gap plausibility.replace_interview], warnings.pluck(:code)
+    assert_equal %w[plausibility.long_segment_gap plausibility.replace_interview plausibility.tape_order], warnings.pluck(:code)
     assert_equal({ row: 2, tape: 1 }, warnings.first[:location])
   end
 
@@ -144,12 +144,33 @@ class ImportPlausibilityWarningsTest < ActiveSupport::TestCase
     rows = 12.times.map do |i|
       { transcript: 'Original', tape_number: i.even? ? 1 : 2, timecode: format('00:00:%02d.000', i) }
     end
-    warning = ImportPlausibilityWarnings.for_edit_table(interview, rows).sole
+    warnings = ImportPlausibilityWarnings.for_edit_table(interview, rows)
+    warning = warnings.find { |issue| issue[:code] == 'plausibility.missing_translations' }
     assert_equal 12, warning[:params][:count]
     assert_equal (2..11).to_a.join(', '), warning[:params][:rows]
     assert_empty warning[:location]
     rows.each { |row| row[:translation_eng] = 'Translated' }
-    assert_empty ImportPlausibilityWarnings.for_edit_table(interview, rows)
+    assert_equal ['plausibility.tape_order'], ImportPlausibilityWarnings.for_edit_table(interview, rows).pluck(:code)
+  end
+
+  test 'tape-order warning identifies only the first decrease in both import modes' do
+    interview = Struct.new(:tapes, :translation_alpha3s).new([], [])
+    rows = [5, 3, 5, 2].map { |number| { tape_number: number, timecode: '00:00:01.000' } }
+    [false, true].each do |only_references|
+      warning = ImportPlausibilityWarnings.for_edit_table(interview, rows, only_references: only_references).sole
+      assert_equal 'plausibility.tape_order', warning[:code]
+      assert_equal({ row: 3, tape: 3 }, warning[:location])
+      assert_equal({ previous: 5 }, warning[:params])
+      assert_equal [5, 3, 5, 2], rows.pluck(:tape_number)
+    end
+  end
+
+  test 'ordered tape numbers allow gaps and compare numerically' do
+    interview = Struct.new(:tapes, :translation_alpha3s).new([], [])
+    [[], [1], %w[1 3 3 10]].each do |numbers|
+      rows = numbers.map { |number| { tape_number: number, timecode: '00:00:01.000' } }
+      assert_empty ImportPlausibilityWarnings.for_edit_table(interview, rows)
+    end
   end
 
 end

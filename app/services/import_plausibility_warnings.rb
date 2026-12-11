@@ -27,21 +27,37 @@ class ImportPlausibilityWarnings
     warnings
   end
 
-  # Checks tape timing and missing assigned translations before a full edit-table replacement.
-  # Sparse references-only uploads are skipped; known durations are needed only for final boundaries.
+  # Checks tape order, timing, and missing translations in edit tables.
+  # References-only uploads check tape order but skip timing and translation completeness.
   # @param interview [Interview] Authorized destination interview
   # @param rows [Array<Hash>] Validated edit-table rows
   # @param only_references [Boolean] Whether the upload only updates references
-  # @return [Array<Hash>] Non-blocking timing and translation-completeness warnings
+  # @return [Array<Hash>] Non-blocking tape-order, timing, and translation-completeness warnings
   def self.for_edit_table(interview, rows, only_references: false)
-    return [] if only_references
+    located_rows = rows.each_with_index.map { |row, index| row.merge(location: { row: index + 2 }) }
+    order_warnings = tape_order_warnings(located_rows)
+    return order_warnings if only_references
 
     tapes = interview.tapes.index_by(&:number)
-    located_rows = rows.each_with_index.map { |row, index| row.merge(location: { row: index + 2 }) }
     warnings = located_rows.group_by { |row| row[:tape_number].to_i }.flat_map do |number, tape_rows|
       for_tape(tapes[number], tape_rows, replacement: :interview)
     end
-    warnings + missing_translation_warnings(interview, located_rows)
+    warnings + missing_translation_warnings(interview, located_rows) + order_warnings
+  end
+
+  # Reports only the first decrease in explicit tape numbers without changing row order.
+  # @param rows [Array<Hash>] Validated rows with source locations
+  # @return [Array<Hash>] One advisory warning, or none when tape numbers never decrease
+  private_class_method def self.tape_order_warnings(rows)
+    pair = rows.each_cons(2).find { |previous, row| row[:tape_number].to_i < previous[:tape_number].to_i }
+    return [] unless pair
+
+    previous, row = pair
+    [ImportValidation.issue(
+      'plausibility.tape_order',
+      params: { previous: previous[:tape_number].to_i },
+      location: row.fetch(:location).merge(tape: row[:tape_number].to_i)
+    )]
   end
 
   # Groups missing translations by assigned language, showing at most ten source rows per warning.
