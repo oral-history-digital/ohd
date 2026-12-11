@@ -56,7 +56,9 @@ class RegistryEntry < ApplicationRecord
            source: :related
 
   has_many :registry_references,
-           :dependent => :destroy
+           :dependent => :destroy,
+           inverse_of: :registry_entry
+  accepts_nested_attributes_for :registry_references
 
   # The following represents registry reference types
   # "allowed" for all entries that are descendants

@@ -7,7 +7,7 @@ class BaseRegistryReference < ApplicationRecord
 
   belongs_to :ref_object, polymorphic: true, counter_cache: :registry_references_count, touch: true
 
-  belongs_to :registry_entry, -> { includes(:registry_names) }, counter_cache: :registry_references_count, touch: true
+  belongs_to :registry_entry, -> { includes(:registry_names) }, counter_cache: :registry_references_count, touch: true, inverse_of: :registry_references
 
   belongs_to :registry_reference_type
 
