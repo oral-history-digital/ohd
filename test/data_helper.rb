@@ -208,6 +208,29 @@ module DataHelper
     project
   end
 
+  # Writes the TranslationValues used by the metadata import template, export and import.
+  #
+  # @return [void]
+  def self.metadata_import_translations
+    TranslationValue.create_or_update_for_key('activerecord.attributes.interview.include_notes_in_transcript_pdf', {
+      de: 'Hinweis im Transkript-PDF anzeigen', en: 'Show note in transcript PDF'
+    })
+    TranslationValue.create_or_update_for_key('activerecord.attributes.person.title', {
+      de: 'Titel', en: 'Title'
+    })
+    {
+      doctor: ['Dr.', 'Dr.'],
+      professor: ['Prof.', 'Prof.'],
+      professor_with_promotion: ['Prof. Dr.', 'Prof. Dr.']
+    }.each do |title, (de, en)|
+      TranslationValue.create_or_update_for_key("modules.person.abbr_titles.#{title}_female", { de: de, en: en })
+      TranslationValue.create_or_update_for_key("modules.person.abbr_titles.#{title}_male", { de: de, en: en })
+    end
+    TranslationValue.create_or_update_for_key('activerecord.attributes.event.display_date', { de: 'Anzeigedatum', en: 'Display date' })
+    TranslationValue.create_or_update_for_key('activerecord.attributes.event.start_date', { de: 'Anfangsdatum', en: 'Start date' })
+    TranslationValue.create_or_update_for_key('activerecord.attributes.event.end_date', { de: 'Enddatum', en: 'End date' })
+  end
+
   def self.project_with_contribution_types_and_metadata_fields
     project = test_project(
       shortname: ('a'..'z').to_a.shuffle[0,4].join,

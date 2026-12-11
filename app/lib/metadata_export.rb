@@ -30,6 +30,8 @@ class MetadataExport
           interview.description(locale) && interview.description(locale).gsub(/[\r\n\t]/, ' '),
           interview.tape_count,
           interview.links&.join(', '),
+          interview.include_notes_in_transcript_pdf,
+          MetadataImportTemplate.title_label(interview.interviewee.title, locale),
           interview.interviewee.first_name,
           interview.interviewee.last_name,
           interview.interviewee.birth_name,
@@ -65,6 +67,14 @@ class MetadataExport
           else
             mem << nil
           end
+          mem
+        end
+
+        project.event_types.order(:id).inject(line) do |mem, event_type|
+          event = interview.interviewee&.events&.find_by(event_type_id: event_type.id)
+          mem << event&.display_date(locale)
+          mem << event&.start_date&.strftime('%m/%d/%Y')
+          mem << event&.end_date&.strftime('%m/%d/%Y')
           mem
         end
 

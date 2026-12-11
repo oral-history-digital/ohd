@@ -42,6 +42,9 @@ class MetadataImport
         end
       end
 
+      interviewee = interview.reload.interviewee
+      update_or_create_events(interviewee, row) if interviewee
+
       interview.touch
     end
   end
@@ -59,6 +62,7 @@ class MetadataImport
       observations: row[:observations],
       description: row[:description],
       pseudo_links: row[:link_to_interview],
+      include_notes_in_transcript_pdf: row[:include_notes_in_transcript_pdf].present? ? truthy?(row[:include_notes_in_transcript_pdf]) : nil,
     }
 
     interview = Interview.find_by_archive_id(row[:archive_id])
@@ -91,6 +95,7 @@ class MetadataImport
   def update_or_create_interviewee(project, interview, row)
     interviewee_data = {
       project_id: project.id,
+      title: title_key(row[:title]),
       first_name: row[:first_name],
       last_name: row[:last_name],
       birth_name: row[:birth_name],
@@ -117,6 +122,60 @@ class MetadataImport
         workflow_state: 'public'
       )
     end
+  end
+
+  # Creates or updates the interviewee's events for every event type of the project
+  # whose start date column is filled. Rows without a start date leave events untouched.
+  #
+  # @param interviewee [Person] Interviewee owning the events
+  # @param row [Hash] Parsed CSV row
+  # @return [void]
+  def update_or_create_events(interviewee, row)
+    project.event_types.order(:id).each do |event_type|
+      start_date = parse_date(row[MetadataImportTemplate.event_column_key(event_type.id, :start_date)])
+      next unless start_date
+
+      end_date = parse_date(row[MetadataImportTemplate.event_column_key(event_type.id, :end_date)]) || start_date
+      display_date = row[MetadataImportTemplate.event_column_key(event_type.id, :display_date)].presence
+
+      event = Event.find_or_initialize_by(eventable: interviewee, event_type_id: event_type.id)
+      event.start_date = start_date
+      event.end_date = end_date
+      event.display_date = display_date if display_date
+      event.save!
+    end
+  end
+
+  # Maps a title label or enum key from the import file to a Person title key.
+  # Labels are matched against the localized female TranslationValues.
+  #
+  # @param value [String, nil] Title label such as "Dr.", "Prof." or "Prof. Dr."
+  # @return [String, nil] Person title enum key or nil for blank/unknown values
+  def title_key(value)
+    return nil if value.blank?
+
+    value = value.strip
+    MetadataImportTemplate::TITLE_KEYS.find do |key|
+      MetadataImportTemplate.title_label(key, @locale) == value
+    end || (Person.titles.key?(value) ? value : nil)
+  end
+
+  # Parses a mm/dd/yyyy date from the import file.
+  #
+  # @param value [String, nil] Date string in the format mm/dd/yyyy
+  # @return [Date, nil] Parsed date or nil when blank or invalid
+  def parse_date(value)
+    return nil if value.blank?
+
+    Date.strptime(value.to_s.strip, '%m/%d/%Y')
+  rescue Date::Error
+    nil
+  end
+
+  # @param value [String, nil] Cell value
+  # @return [Boolean] true for common affirmative spellings
+  def truthy?(value)
+    %w(yes y ja j true t).include?(value.to_s.strip.downcase)
   end
 
   def gender(name)
