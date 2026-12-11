@@ -42,6 +42,7 @@ export default function EditTableImportForm({
             labelPosition="above"
             values={{
                 archive_id: archiveId,
+                skip_invalid_register_links: false,
                 contributions_attributes: contributions,
             }}
             elements={[
@@ -58,6 +59,11 @@ export default function EditTableImportForm({
                     attribute: 'only_references',
                     handlechangecallback: (_name, checked) =>
                         setOnlyReferences(checked),
+                },
+                {
+                    elementType: 'switch',
+                    attribute: 'skip_invalid_register_links',
+                    help: 'import_edit_table.skip_invalid_register_links',
                 },
                 {
                     elementType: 'speakerDesignationInputs',

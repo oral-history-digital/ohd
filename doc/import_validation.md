@@ -51,7 +51,9 @@ the interview data may change between checking and importing.
   must match exactly one existing segment by tape and timestamp. In both modes,
   every register-link ID must identify an entry in the interview's project.
   Separate multiple IDs with `#`; surrounding whitespace is trimmed. Missing,
-  malformed, and other-project IDs block the import and are reported by row.
+  malformed, and other-project IDs block the import by default. With **Skip
+  invalid register links** enabled, they produce row-level warnings instead.
+  Both import modes omit these links and retain valid links.
 
 Transcript uploads also check that the destination language is assigned to the
 interview and permitted for transcript import. Tapes and speaker mappings are
@@ -96,6 +98,11 @@ Validation issues contain a code, message parameters, and a source location.
 The UI and emails translate these into readable messages. Locations identify the
 row or subtitle line, with tape and worksheet details where applicable. CSV
 messages omit worksheet names.
+
+When links are skipped, the completion email states that the import completed
+with omissions and includes the total count and omitted IDs by row and tape.
+It reports the links actually skipped by the job, which can differ from the
+pre-check if register entries change before import.
 
 Imports validate before deletion and apply writes in a transaction. A failed
 import rolls back its changes. The selected mode determines what is retained:

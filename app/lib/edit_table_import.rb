@@ -2,6 +2,9 @@
 
 # Validates edit-table CSV rows and imports transcript data or references in one transaction.
 class EditTableImport
+  # @return [Array<Hash>] Register links omitted by the latest validation or successful import
+  attr_reader :warnings
+
   attr_accessor :file_path, :sheet, :interview, :contributions,
                 :original_locale, :only_references, :locale
 
@@ -9,7 +12,7 @@ class EditTableImport
   # @param file_path [String] Uploaded CSV path
   # @param locale [String] Header language
   # @param only_references [Boolean] Whether to update existing segment references
-  # @param options [Hash] Contribution updates
+  # @param options [Hash] Contribution updates and optional skipping of invalid register links
   def initialize(interview, file_path, locale, only_references = false, **options)
     @interview = interview
     @contributions = @interview.contributions_hash
@@ -18,6 +21,8 @@ class EditTableImport
     @locale = locale
     @only_references = only_references
     @options = options
+    @skip_invalid_register_links = ActiveModel::Type::Boolean.new.cast(options[:skip_invalid_register_links])
+    @warnings = []
     @sheet = parse_sheet
   end
 
@@ -56,6 +61,7 @@ class EditTableImport
   # @return [Array<Hash>] Validated table rows
   # @raise [Timecode::ImportFormatError] If timestamps, register links, or targets are invalid
   def validate!
+    @warnings = []
     self.sheet = parse_sheet
     proposed = TranscriptImportContributions.resolve(interview, @options[:contributions_attributes])
     self.contributions = proposed.each_with_object({}) do |contribution, result|
@@ -119,6 +125,10 @@ class EditTableImport
   # @raise [Timecode::ImportFormatError] If any row is invalid or ambiguous
   def validate_rows!
     errors = registry_reference_issues
+    if @skip_invalid_register_links
+      @warnings = errors
+      errors = []
+    end
     errors << ImportValidation.issue('edit_table.empty') if sheet.empty?
 
     previous = {}
@@ -170,7 +180,7 @@ class EditTableImport
 
   # Resolves all supplied register IDs in one project-scoped lookup before any writes.
   # Keeps resolved records on each row for reuse when creating links.
-  # @return [Array<Hash>] Row-specific issues for missing, foreign, or malformed IDs
+  # @return [Array<Hash>] Row-specific errors or skip warnings for missing, foreign, or malformed IDs
   def registry_reference_issues
     row_ids = sheet.map do |row|
       value = row[:registry_references].to_s
@@ -184,8 +194,8 @@ class EditTableImport
       next if missing.empty?
 
       ImportValidation.issue(
-        'registry.entries_not_found',
-        params: { ids: missing.join(', ') },
+        @skip_invalid_register_links ? 'registry.entries_skipped' : 'registry.entries_not_found',
+        params: { ids: missing.join(', '), count: missing.size },
         location: { row: index + 2, tape: row[:tape_number], field: 'registry_references' }
       )
     end

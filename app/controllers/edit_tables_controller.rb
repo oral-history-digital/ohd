@@ -25,12 +25,16 @@ class EditTablesController < ApplicationController
   def validate
     options = prepare_upload
     only_references = ActiveModel::Type::Boolean.new.cast(options[:only_references])
-    rows = EditTableImport.new(
+    importer = EditTableImport.new(
       options[:interview], options[:file_path], options[:locale],
       only_references,
-      contributions_attributes: options[:contributions_attributes]
-    ).validate!
-    warnings = ImportPlausibilityWarnings.for_edit_table(options[:interview], rows, only_references: only_references)
+      contributions_attributes: options[:contributions_attributes],
+      skip_invalid_register_links: options[:skip_invalid_register_links]
+    )
+    rows = importer.validate!
+    warnings = importer.warnings + ImportPlausibilityWarnings.for_edit_table(
+      options[:interview], rows, only_references: only_references
+    )
     render json: { valid: true, issues: [], warnings: warnings }
   rescue Timecode::ImportFormatError => e
     render json: { valid: false, issues: e.issues }, status: :unprocessable_entity
@@ -109,6 +113,7 @@ class EditTablesController < ApplicationController
       contributions_attributes: edit_table_params[:contributions_attributes]&.to_h,
       locale: params[:locale],
       only_references: edit_table_params[:only_references],
+      skip_invalid_register_links: edit_table_params[:skip_invalid_register_links],
       user: current_user
     }
   end
@@ -118,6 +123,7 @@ class EditTablesController < ApplicationController
       permit(
         :archive_id,
         :only_references,
+        :skip_invalid_register_links,
         contributions_attributes: [:id, :person_id, :contribution_type_id, :speaker_designation]
     )
   end

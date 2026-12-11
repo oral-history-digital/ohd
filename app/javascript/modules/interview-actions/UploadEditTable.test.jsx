@@ -176,7 +176,11 @@ test('shows validation issues, clears them on edits, and retries on submit', asy
     ).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveClass('InlineNotification--error');
     expect(submitData).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('switch'));
+    fireEvent.click(
+        within(dialog).getByRole('switch', {
+            name: 'activerecord.attributes.edit_table.only_references',
+        })
+    );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(submit);
@@ -273,4 +277,49 @@ test('always explains edit-table replacement and switches to retained content fo
     fireEvent.click(toggle);
     expect(within(dialog).getByText(replaceKey)).toBeInTheDocument();
     expect(within(dialog).queryByText(referencesKey)).not.toBeInTheDocument();
+});
+
+test('skip-invalid-links switch is opt-in and forwards warnings and the option to the queued import', async () => {
+    const submitData = jest.fn();
+    const dialog = openForm(submitData);
+    const toggle = within(dialog).getByRole('switch', {
+        name: 'activerecord.attributes.edit_table.skip_invalid_register_links',
+    });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fetch.mockResolvedValueOnce({
+        status: 200,
+        json: async () => ({
+            valid: true,
+            issues: [],
+            warnings: [
+                {
+                    code: 'registry.entries_skipped',
+                    params: { count: 1, ids: '123' },
+                    location: { row: 2, tape: 1 },
+                },
+            ],
+        }),
+    });
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'import_validation.check_file',
+        })
+    );
+    await screen.findByRole('list', { name: 'import_validation.warnings' });
+    expect(
+        fetch.mock.calls[0][1].body.get(
+            'edit_table[skip_invalid_register_links]'
+        )
+    ).toBe('true');
+    expect(submitData).not.toHaveBeenCalled();
+    fireEvent.click(
+        within(dialog).getByRole('button', {
+            name: 'edit.upload_edit_table.title',
+        })
+    );
+    await waitFor(() => expect(submitData).toHaveBeenCalledTimes(1));
+    expect(
+        submitData.mock.calls[0][1].edit_table.skip_invalid_register_links
+    ).toBe(true);
 });

@@ -29,6 +29,9 @@
     <%= @error.backtrace[0..5] %>
   <% end %>
 <% else %>
+  <% if @import_warning_message %>
+    <p><%= safe_join(@import_warning_message.lines.map(&:chomp), tag.br) %></p>
+  <% end %>
   <p>Bitte prüfen Sie Vollständigkeit und Korrektheit der importierten Daten.</p>
 <% end %>
 

@@ -18,6 +18,7 @@ class EditTablesControllerTest < ActionController::TestCase
           edit_table: {
             archive_id: interview.archive_id,
             data: fixture_file_upload(Rails.root.join('test/files/transcript_de.csv'), 'text/csv'),
+            skip_invalid_register_links: 'true',
             contributions_attributes: { '0' => { id: contribution.id, speaker_designation: 'CHANGED' } }
           }
         }
@@ -26,6 +27,7 @@ class EditTablesControllerTest < ActionController::TestCase
     assert_response :ok
     assert_equal original, contribution.reload.speaker_designation
     assert_equal 'transcript_de.csv', queued.fetch(:filename)
+    assert_equal 'true', queued.fetch(:skip_invalid_register_links)
   ensure
     FileUtils.rm_f(queued[:file_path]) if queued
   end
@@ -142,6 +144,24 @@ class EditTablesControllerTest < ActionController::TestCase
     assert_equal 2, issue['location']['row']
     assert_equal 'registry_references', issue['location']['field']
     assert_includes issue['params']['ids'], 'missing'
+  end
+
+  test 'skip option returns register omissions as warnings and can be disabled again' do
+    with_validation_table('00:00:01.000', registry_references: 'missing') do |parameters, project|
+      parameters[:edit_table][:skip_invalid_register_links] = 'true'
+      assert_read_only_validation(parameters, project)
+      assert_response :ok
+      result = JSON.parse(response.body)
+      assert_equal true, result['valid']
+      assert_empty result['issues']
+      warning = result['warnings'].sole
+      assert_equal 'registry.entries_skipped', warning['code']
+      assert_equal 1, warning['params']['count']
+      assert_equal 'missing', warning['params']['ids']
+      parameters[:edit_table][:skip_invalid_register_links] = 'false'
+      assert_read_only_validation(parameters, project)
+      assert_response :unprocessable_entity
+    end
   end
 
   test 'speaker discovery uses the edit table headers without validating timestamps or writing' do

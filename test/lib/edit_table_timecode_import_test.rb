@@ -198,6 +198,73 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     end
   end
 
+  test 'skip mode omits invalid links and retains valid links in both import modes' do
+    entry = DataHelper.registry_entry_with_names(@project)
+    foreign = DataHelper.registry_entry_with_names(Project.find_by!(shortname: 'ohd'))
+    [false, true].each do |only_references|
+      segment = @interview.segments.first
+      timecode = only_references ? segment.timecode : '00:00:01.000'
+      with_table([timecode], registry_references: ["#{entry.id}##{foreign.id}#missing"]) do |path|
+        importer = EditTableImport.new(@interview, path, :de, only_references,
+          skip_invalid_register_links: 'true')
+        importer.process
+        warning = importer.warnings.sole
+        assert_equal 'registry.entries_skipped', warning[:code]
+        assert_equal 2, warning[:params][:count]
+        assert_equal "#{foreign.id}, missing", warning[:params][:ids]
+        assert_equal({ row: 2, tape: '1', field: 'registry_references' }, warning[:location])
+        target = @interview.segments.reload.find_by!(timecode: timecode)
+        assert RegistryReference.exists?(ref_object: target, registry_entry_id: entry.id)
+        refute RegistryReference.exists?(ref_object: target, registry_entry_id: foreign.id)
+      end
+      # Avoid testing duplicate links when the next mode updates the imported segment.
+      RegistryReference.where(interview: @interview, registry_entry: entry).destroy_all
+    end
+  end
+
+  test 'a false skip parameter still rejects invalid links' do
+    with_table(['00:00:01.000'], registry_references: ['missing']) do |path|
+      assert_raises(Timecode::ImportFormatError) do
+        EditTableImport.new(@interview, path, :de, skip_invalid_register_links: 'false').process
+      end
+    end
+  end
+
+  test 'completion email reports links skipped by the job after a successful pre-check' do
+    deleted = DataHelper.registry_entry_with_names(@project)
+    retained = DataHelper.registry_entry_with_names(@project)
+    rendered = []
+    renderer = lambda do |issues, _locale|
+      rendered.replace(issues)
+      issues.map { |issue| "#{issue[:code]} #{issue[:params].inspect} #{issue[:location].inspect}" }.join("\n")
+    end
+    with_table(['00:00:01.000', '00:00:02.000'], registry_references: [deleted.id.to_s, retained.id.to_s]) do |path|
+      importer = EditTableImport.new(@interview, path, :de, skip_invalid_register_links: true)
+      importer.validate!
+      assert_empty importer.warnings
+      deleted.destroy!
+      ImportValidationMessages.stub(:render, renderer) do
+        assert_difference 'ActionMailer::Base.deliveries.count', 1 do
+          ReadEditTableJob.perform_now(
+            interview: @interview, file_path: path, locale: 'de', skip_invalid_register_links: 'true',
+            user: User.find_by!(email: 'alice@example.com')
+          )
+        end
+      end
+    end
+    assert_equal %w[registry.skipped_summary registry.entries_skipped], rendered.pluck(:code)
+    assert_equal 1, rendered.first[:params][:count]
+    assert_equal deleted.id.to_s, rendered.last[:params][:ids]
+    assert_equal 2, rendered.last[:location][:row]
+    assert_equal '1', rendered.last[:location][:tape]
+    message = ActionMailer::Base.deliveries.last
+    [message.text_part.decoded, message.html_part.decoded].each do |body|
+      assert_includes body, 'registry.skipped_summary'
+      assert_includes body, 'registry.entries_skipped'
+    end
+    assert RegistryReference.exists?(registry_entry: retained, interview: @interview)
+  end
+
   private
 
   # Writes an editing table with the interview's exported headers.
