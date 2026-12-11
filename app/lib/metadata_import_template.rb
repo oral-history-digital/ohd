@@ -47,6 +47,7 @@ class MetadataImportTemplate
       :description,
       :tape_count,
       :link_to_interview,
+      :notes,
     ].inject({}) do |mem, c| 
       mem[c] = TranslationValue.for("metadata_labels.#{c}", @locale).strip
       mem
