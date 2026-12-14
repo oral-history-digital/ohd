@@ -5,6 +5,9 @@ class EditTableImport
   # @return [Array<Hash>] Register links omitted by the latest validation or successful import
   attr_reader :warnings
 
+  # @return [Array<Hash>] Non-blocking warnings for ignored translation columns
+  attr_reader :translation_column_warnings
+
   attr_accessor :file_path, :sheet, :interview, :contributions,
                 :original_locale, :only_references, :locale
 
@@ -32,7 +35,30 @@ class EditTableImport
   def parse_sheet
     headers = interview.edit_table_headers(locale)
     csv = ImportTableReader.open(file_path, headers: headers, preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep), ';'])
-    ImportValidation.parse_table(csv.sheet('default'), headers: headers)
+    source = csv.sheet('default')
+    rows = ImportValidation.parse_table(source, headers: headers)
+    @translation_column_warnings = unassigned_translation_warnings(source.row(source.header_line))
+    rows
+  end
+
+  # Reports translation columns that cannot be imported without a translation-language assignment.
+  # References-only imports do not read translation text and need no such warning.
+  # @param headers [Array<Object>] Source header cells, including otherwise ignored extra columns
+  # @return [Array<Hash>] One advisory warning per unassigned translation language
+  def unassigned_translation_warnings(headers)
+    return [] if only_references
+
+    label = TranslationValue.for('edit_column_header.translation', locale)
+
+    # Matches localized headers like "Übersetzung (eng)" or "Translation (ukr-rus)" and captures the language code.
+    pattern = /\A#{Regexp.escape(label)}\s*\(\s*([a-z]{3}(?:-[a-z]{3})?)\s*\)\z/i
+    
+    languages = headers.filter_map { |header| header.to_s.strip.match(pattern)&.[](1)&.downcase }.uniq
+    (languages - interview.translation_alpha3s).map do |language|
+      ImportValidation.issue(
+        'translation.unassigned_language', params: { language: language, column: "#{label} (#{language})" }
+      )
+    end
   end
 
   # Validates every row before applying the table in one transaction.

@@ -55,6 +55,12 @@ the interview data may change between checking and importing.
   invalid register links** enabled, they produce row-level warnings instead.
   Both import modes omit these links and retain valid links.
 
+A full edit-table pre-check warns about translation columns for languages not
+assigned as first or second translation languages of the interview. Those columns
+are ignored; assigning a second spoken language is not sufficient. To import the
+texts, assign the translation language and check the file again before importing.
+References-only imports skip this warning because they do not import text.
+
 Transcript uploads also check that the destination language is assigned to the
 interview and permitted for transcript import. Tapes and speaker mappings are
 resolved within the authorized interview.

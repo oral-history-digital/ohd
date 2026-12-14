@@ -134,6 +134,20 @@ class EditTablesControllerTest < ActionController::TestCase
     assert_equal 'timecode.out_of_order', result['issues'].sole['code']
   end
 
+  test 'pre-check warns when a translation column targets an unassigned language' do
+    with_validation_table('00:00:01.000', translation_columns: ['ger']) do |parameters, project|
+      assert_read_only_validation(parameters, project)
+    end
+    assert_response :ok
+    result = JSON.parse(response.body)
+    assert_equal true, result['valid']
+    assert_empty result['issues']
+    warning = result['warnings'].sole
+    assert_equal 'translation.unassigned_language', warning['code']
+    assert_equal 'ger', warning['params']['language']
+    assert_includes warning['params']['column'], '(ger)'
+  end
+
   test 'pre-check reports invalid register links without writes' do
     with_validation_table('00:00:01.000', registry_references: 'missing') do |parameters, project|
       assert_read_only_validation(parameters, project)
@@ -244,22 +258,30 @@ class EditTablesControllerTest < ActionController::TestCase
   # Builds a CSV from the interview's actual export headers.
   # @param timecode [String, Array<String>] Timecodes to validate
   # @param tape_numbers [Array<Integer>, nil] Tape number for each row
+  # @param translation_columns [Array<String>] Extra source translation columns by language code
   # @param transcript [String, nil] Original transcript text
   # @param registry_references [String, nil] Register IDs to check
   # @yieldparam parameters [Hash] Upload request
   # @yieldparam project [Project] Destination project
   # @return [void]
-  def with_validation_table(timecode, registry_references: nil, transcript: nil, tape_numbers: nil)
+  def with_validation_table(timecode, registry_references: nil, transcript: nil, tape_numbers: nil, translation_columns: [])
     project = Project.find_by!(shortname: 'test')
     interview = project.interviews.first
     sign_in User.find_by!(email: 'alice@example.com')
     Tempfile.create(['edit-precheck-test', '.csv']) do |file|
       header = CSV.parse(EditTableImportTemplate.new(interview, :en).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS)
+      translation_columns.each do |code|
+        header << "#{TranslationValue.for('edit_column_header.translation', :en)} (#{code})"
+      end
       csv << header
       Array(timecode).each_with_index do |timestamp, index|
         values = [tape_numbers ? tape_numbers[index] : 1, timestamp, 'INT', transcript]
         values[interview.edit_table_header_columns.index('registry_references')] = registry_references if registry_references
+        translation_columns.each do |code|
+          heading = "#{TranslationValue.for('edit_column_header.translation', :en)} (#{code})"
+          values[header.index(heading)] = 'Translation text'
+        end
         csv << values
       end
       csv.flush

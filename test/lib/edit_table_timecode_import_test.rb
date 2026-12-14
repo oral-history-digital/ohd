@@ -265,6 +265,41 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     assert RegistryReference.exists?(registry_entry: retained, interview: @interview)
   end
 
+  test 'extra translation columns warn until their language is assigned as a translation' do
+    @interview.interview_languages.where("spec like '%_translation'").destroy_all
+    german = Language.find_or_create_by!(code: 'ger') { |language| language.name = 'German' }
+    @interview.secondary_language_id = german.id
+    @interview.save!
+    with_table(['00:00:01.000'], translation_columns: { 'ger' => ['German translation'] }) do |path|
+      importer = EditTableImport.new(@interview, path, :de)
+      rows = importer.validate!
+      warning = importer.translation_column_warnings.sole
+      assert_equal 'translation.unassigned_language', warning[:code]
+      assert_equal 'ger', warning[:params][:language]
+      refute rows.first.key?(:translation_ger)
+    end
+    @interview.primary_translation_language_id = german.id
+    @interview.save!
+    with_table(['00:00:01.000'], translation_columns: { 'ger' => ['German translation'] }) do |path|
+      importer = EditTableImport.new(@interview, path, :de)
+      assert_equal 'German translation', importer.validate!.first[:translation_ger]
+      assert_empty importer.translation_column_warnings
+    end
+  end
+
+  test 'unassigned translation columns warn once per language and skip references-only mode' do
+    @interview.interview_languages.where("spec like '%_translation'").destroy_all
+    with_table(['00:00:01.000', '00:00:02.000'],
+      translation_columns: { 'ger' => ['Text', 'More'], 'rus' => ['Text', 'More'] }) do |path|
+      importer = EditTableImport.new(@interview, path, :de, skip_invalid_register_links: true)
+      importer.validate!
+      assert_equal %w[ger rus], importer.translation_column_warnings.map { |issue| issue[:params][:language] }
+      assert_empty importer.warnings
+      references = EditTableImport.new(@interview, path, :de, true)
+      assert_empty references.translation_column_warnings
+    end
+  end
+
   private
 
   # Writes an editing table with the interview's exported headers.
@@ -272,17 +307,26 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
   # @param tape_numbers [Array<Integer>, nil] Optional tape number for each row
   # @param speakers [Array<String>, nil] Optional speaker designation for each row
   # @param registry_references [Array<String>, nil] Register IDs for each row, separated by #
+  # @param translation_columns [Hash{String => Array<String>}] Extra translation columns by language code
   # @param delimiter [String] CSV column separator
   # @yieldparam path [String] Temporary CSV path
   # @return [void]
-  def with_table(timecodes, tape_numbers: nil, speakers: nil, registry_references: nil, delimiter: CSV_OPTIONS.fetch(:col_sep))
+  def with_table(timecodes, tape_numbers: nil, speakers: nil, registry_references: nil, translation_columns: {}, delimiter: CSV_OPTIONS.fetch(:col_sep))
     Tempfile.create(['edit-table', '.csv']) do |file|
       header = CSV.parse(EditTableImportTemplate.new(@interview, :de).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS.merge(col_sep: delimiter))
+      translation_columns.each_key do |code|
+        heading = "#{TranslationValue.for('edit_column_header.translation', :de)} (#{code})"
+        header << heading unless header.include?(heading)
+      end
       csv << header
       timecodes.each_with_index do |timecode, index|
         values = [tape_numbers ? tape_numbers[index] : 1, timecode, speakers ? speakers[index] : 'INT']
         values[@interview.edit_table_header_columns.index('registry_references')] = registry_references[index] if registry_references
+        translation_columns.each do |code, texts|
+          heading = "#{TranslationValue.for('edit_column_header.translation', :de)} (#{code})"
+          values[header.index(heading)] = texts[index]
+        end
         csv << values
       end
       csv.flush

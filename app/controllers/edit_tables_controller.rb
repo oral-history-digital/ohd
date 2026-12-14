@@ -32,7 +32,8 @@ class EditTablesController < ApplicationController
       skip_invalid_register_links: options[:skip_invalid_register_links]
     )
     rows = importer.validate!
-    warnings = importer.warnings + ImportPlausibilityWarnings.for_edit_table(
+    warnings = importer.warnings + importer.translation_column_warnings
+    warnings += ImportPlausibilityWarnings.for_edit_table(
       options[:interview], rows, only_references: only_references
     )
     render json: { valid: true, issues: [], warnings: warnings }
