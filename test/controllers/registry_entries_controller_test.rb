@@ -28,15 +28,19 @@ class RegistryEntriesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes entry_ids, ohd_project.root_registry_entry.id
   end
 
-  test "csv export lists interview references with their reference type code" do
+  test "csv export lists person and interview references with a metadata field" do
     project = Project.find_by!(shortname: "test")
     login_as User.find_by!(email: "alice@example.com")
 
-    interview_location = reference_type(project, "interview_location")
-    birth_location = reference_type(project, "birth_location")
+    interview_location = reference_type(project, "interview_location", "Interview")
+    birth_location = reference_type(project, "birth_location", "Person")
+    segment_marked = reference_type(project, "segment_marked", "Interview")
+    segment_location = reference_type(project, "segment_location", "Segment")
+    reference_type(project, "ohne_metadata")
     first_interview = create_interview(project, "test042")
     second_interview = create_interview(project, "test043")
     person = Person.find_by!(last_name: "Rossi")
+    segment = Segment.joins(:interview).where(interviews: { project_id: project.id }).first
 
     entry = create_entry(project, "Hamburg")
     RegistryReference.create!(
@@ -55,7 +59,6 @@ class RegistryEntriesControllerTest < ActionDispatch::IntegrationTest
       workflow_state: "checked",
       ref_position: 0
     )
-    # references to other objects are not part of the export contract
     RegistryReference.create!(
       interview: first_interview,
       ref_object: person,
@@ -64,12 +67,37 @@ class RegistryEntriesControllerTest < ActionDispatch::IntegrationTest
       workflow_state: "checked",
       ref_position: 0
     )
-    # references without a type can not be re-imported, so they are skipped
+    # without registry_reference_type or without metadata field
     RegistryReference.create!(
       interview: first_interview,
       ref_object: first_interview,
       registry_entry: entry,
       registry_reference_type: nil,
+      workflow_state: "checked",
+      ref_position: 0
+    )
+    RegistryReference.create!(
+      interview: first_interview,
+      ref_object: first_interview,
+      registry_entry: entry,
+      registry_reference_type: reference_type(project, "ohne_metadata"),
+      workflow_state: "checked",
+      ref_position: 0
+    )
+    # segment references are exported only with a segment metadata field
+    RegistryReference.create!(
+      interview: segment.interview,
+      ref_object: segment,
+      registry_entry: entry,
+      registry_reference_type: segment_marked,
+      workflow_state: "checked",
+      ref_position: 0
+    )
+    RegistryReference.create!(
+      interview: segment.interview,
+      ref_object: segment,
+      registry_entry: entry,
+      registry_reference_type: segment_location,
       workflow_state: "checked",
       ref_position: 0
     )
@@ -79,14 +107,17 @@ class RegistryEntriesControllerTest < ActionDispatch::IntegrationTest
     get "/#{project.shortname}/en/registry_entries.csv", params: { lang: "en" }
 
     assert_response :success
-    rows = CSV.parse(response.body, col_sep: "\t", liberal_parsing: true)
+    rows = CSV.parse(response.body, col_sep: "	", liberal_parsing: true)
     assert_equal 13, rows.first.length
 
     row = rows.find { |r| r[3].to_i == entry.id }
     assert_not_nil row
     assert_equal "Hamburg", row[2]
-    assert_equal ["test042:interview_location", "test043:interview_location"],
-      row.last.split("#")
+    assert_equal [
+      "test042:birth_location",
+      "test042:interview_location",
+      "test043:interview_location",
+    ], row.last.split("#").sort
 
     empty_row = rows.find { |r| r[3].to_i == entry_without_references.id }
     assert_not_nil empty_row
@@ -139,16 +170,27 @@ class RegistryEntriesControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
-  # Ensures the project has a registry reference type with the given code.
+  # Ensures the project has a registry reference type with the given code and,
+  # when given, a metadata field for the given ref_object_type.
   #
   # @param project [Project] project owning the reference type
   # @param code [String] registry_reference_type code
+  # @param ref_object_type [String, nil] ref_object_type of the metadata field
   # @return [RegistryReferenceType]
-  def reference_type(project, code)
-    project.registry_reference_types.find_or_create_by!(code: code) do |type|
-      type.name = code
-      type.registry_entry = project.root_registry_entry
-      type.use_in_transcript = false
+  def reference_type(project, code, ref_object_type = nil)
+    type = project.registry_reference_types.find_or_create_by!(code: code) do |rrt|
+      rrt.name = code
+      rrt.registry_entry = project.root_registry_entry
+      rrt.use_in_transcript = false
     end
+    if ref_object_type && type.metadata_field.nil?
+      MetadataField.create!(
+        project: project,
+        registry_reference_type: type,
+        ref_object_type: ref_object_type,
+        source: "RegistryReferenceType"
+      )
+    end
+    type
   end
 end

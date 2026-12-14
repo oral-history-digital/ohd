@@ -53,13 +53,21 @@ class ReadBulkRegistryEntriesFileJob < ApplicationJob
                 registry_reference_type = project.registry_reference_types.find_by(code: registry_reference_type_code)
                 next unless registry_reference_type
 
-                interview_id = Interview.find_by(archive_id: archive_id)&.id
+                ref_object_type = registry_reference_type.metadata_field&.ref_object_type
+                next unless %w[Person Interview].include?(ref_object_type)
+
+                interview = Interview.find_by(archive_id: archive_id)
+                next unless interview
+
+                ref_object = ref_object_type == 'Person' ? interview.interviewee : interview
+                next unless ref_object
+
                 {
                   archive_id: archive_id,
                   registry_reference_type_id: registry_reference_type.id,
-                  ref_object_type: "Interview",
-                  ref_object_id: interview_id,
-                  interview_id: interview_id,
+                  ref_object_type: ref_object_type,
+                  ref_object_id: ref_object.id,
+                  interview_id: interview.id,
                   ref_position: 0,
                   workflow_state: 'checked'
                 }
