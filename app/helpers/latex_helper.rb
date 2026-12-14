@@ -86,29 +86,179 @@ module LatexHelper
     )
   end
 
+  # Script used for right-to-left transcript documents.
+  RTL_SCRIPT_LOCALES = {
+    'ara' => :arabic,
+    'ar' => :arabic,
+    'heb' => :hebrew,
+    'he' => :hebrew,
+  }.freeze
+
+  # Arabic-script characters that are not matched by \p{Arabic} (punctuation,
+  # digits, and combining marks such as harakat/kasra) still need to be typeset
+  # with the Arabic font, otherwise XeLaTeX falls back to Open Sans and renders
+  # them as missing-glyph boxes.
+  ARABIC_BLOCK = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
+  HEBREW_BLOCK = /[\u0590-\u05FF]/
+
+  # Return the LaTeX script for a right-to-left content locale, or nil for LTR.
+  #
+  # @param locale [String, Symbol] content locale code such as 'ara' or 'heb'
+  # @return [Symbol, nil] :arabic, :hebrew, or nil for left-to-right locales
+  def latex_rtl_script(locale)
+    code = locale.to_s.downcase.split('-').first
+    RTL_SCRIPT_LOCALES[code]
+  end
+
+  # Wrap the complete text in one right-to-left script command.
+  #
+  # Taking the whole text (including punctuation, digits, combining marks and
+  # embedded Latin words) as a single run lets the bidi algorithm order the
+  # sentence correctly. Splitting on script runs would move punctuation to the
+  # wrong side and reverse word order around commas.
+  #
+  # @param text [String] raw text to typeset
+  # @param script [Symbol] RTL script, :arabic or :hebrew
+  # @return [ActiveSupport::SafeBuffer] LaTeX-wrapped text
+  def latex_rtl_text(text, script)
+    command = { arabic: 'textarabic', hebrew: 'texthebrew' }.fetch(script.to_sym)
+    "\\#{command}{#{latex_escape(text.to_s)}}".html_safe
+  end
+
   # Wrap text in script-aware LaTeX commands so RTL/Indic glyph shaping works.
-  def latex_multiscript(text)
+  #
+  # When `rtl_script` is given (transcripts in Arabic or Hebrew), the complete
+  # text is wrapped in that script's command. Otherwise the text is split into
+  # script runs for mixed-language documents, keeping punctuation and combining
+  # marks attached to the surrounding RTL run.
+  #
+  # @param text [String, nil] raw text to convert
+  # @param rtl_script [Symbol, nil] RTL script of the whole document, if any
+  # @return [ActiveSupport::SafeBuffer] LaTeX text with script wrappers
+  def latex_multiscript(text, rtl_script: nil)
     return '' if text.nil?
 
     # Unescape HTML entities to avoid issues with LaTeX escaping.
     value = CGI.unescapeHTML(text.to_s)
-    
-    # Split into runs of Arabic, Hebrew, Tamil, or other text to apply appropriate LaTeX commands.
-    runs = value.scan(/\p{Arabic}+|\p{Hebrew}+|\p{Tamil}+|[^\p{Arabic}\p{Hebrew}\p{Tamil}]+/u)
+    return latex_rtl_text(value, rtl_script) if rtl_script.present?
 
-    runs.map do |run|
+    latex_script_runs(value).map do |script, run|
       escaped = latex_escape(run)
 
-      if run.match?(/\p{Arabic}/)
+      case script
+      when :arabic
         "\\textarabic{#{escaped}}"
-      elsif run.match?(/\p{Hebrew}/)
+      when :hebrew
         "\\texthebrew{#{escaped}}"
-      elsif run.match?(/\p{Tamil}/)
+      when :tamil
         "\\texttamil{#{escaped}}"
       else
         escaped
       end
     end.join.html_safe
+  end
+
+  # Split mixed-script text into runs, keeping neutral characters with an
+  # adjacent RTL run when they belong to it.
+  #
+  # Combining marks (harakat, niqqud) and Arabic/Hebrew-specific punctuation
+  # always stay inside the RTL wrapper. Spaces and common punctuation stay
+  # inside the wrapper when the next non-neutral character continues the same
+  # RTL script, so a sentence with commas is emitted as one RTL run.
+  #
+  # @param value [String] decoded text to split
+  # @return [Array<Array(Symbol, String)>] pairs of run script and run text
+  def latex_script_runs(value)
+    chars = value.chars
+    runs = []
+    current_script = nil
+    current = +''
+
+    append = lambda do |script, chunk|
+      if current_script == script
+        current << chunk
+      else
+        runs << [current_script, current] if current_script
+        current_script = script
+        current = +chunk
+      end
+    end
+
+    chars.each_with_index do |char, index|
+      script = latex_char_script(char)
+
+      if script == :neutral
+        if rtl_script?(current_script) &&
+          (latex_rtl_attached_neutral?(char, current_script) ||
+            latex_neutral_between_rtl?(chars, index, current_script))
+          current << char
+        else
+          append.call(:ltr, char)
+        end
+      else
+        append.call(script == :ltr_letter ? :ltr : script, char)
+      end
+    end
+
+    runs << [current_script, current] if current_script
+    runs
+  end
+
+  # Classify a single character for script-run splitting.
+  #
+  # @param char [String] single character
+  # @return [Symbol] :arabic, :hebrew, :tamil, :ltr_letter, or :neutral
+  def latex_char_script(char)
+    return :arabic if char.match?(/\p{Arabic}/)
+    return :hebrew if char.match?(/\p{Hebrew}/)
+    return :tamil if char.match?(/\p{Tamil}/)
+    return :ltr_letter if char.match?(/\p{L}/)
+
+    :neutral
+  end
+
+  # Check whether a script is right-to-left.
+  #
+  # @param script [Symbol, nil] script identifier
+  # @return [Boolean] true for Arabic and Hebrew
+  def rtl_script?(script)
+    script == :arabic || script == :hebrew
+  end
+
+  # Check whether a neutral character must always stay inside the RTL run.
+  #
+  # @param char [String] neutral character
+  # @param script [Symbol] :arabic or :hebrew
+  # @return [Boolean] true for combining marks and script-specific characters
+  def latex_rtl_attached_neutral?(char, script)
+    return true if char.match?(/\p{M}/)
+
+    case script
+    when :arabic
+      char.match?(ARABIC_BLOCK)
+    when :hebrew
+      char.match?(HEBREW_BLOCK)
+    else
+      false
+    end
+  end
+
+  # Check whether the next non-neutral character continues the same RTL script.
+  #
+  # @param chars [Array<String>] all characters of the text
+  # @param index [Integer] index of the current neutral character
+  # @param script [Symbol] RTL script of the current run
+  # @return [Boolean] true when the next strong character uses the same script
+  def latex_neutral_between_rtl?(chars, index, script)
+    j = index + 1
+    while j < chars.length
+      next_script = latex_char_script(chars[j])
+      return next_script == script if next_script != :neutral
+
+      j += 1
+    end
+
+    false
   end
 
   def latex_metadata_line(label, value)
@@ -206,6 +356,18 @@ module LatexHelper
     Date.current.strftime('%d.%m.%Y')
   end
 
+  # Build the speaker label emitted when the speaking person changes.
+  #
+  # In LTR documents the label is a prefix of the segment text. In RTL
+  # documents it is rendered above the right margin of the segment by the
+  # `\speakerlabeltopright` macro, so it marks the visual start of the segment
+  # instead of drifting to the end of its last line.
+  #
+  # @param segment [Segment] segment whose speaker is rendered
+  # @param speaker_id [Integer, nil] speaker id of the previously rendered speaker
+  # @param rtl [Boolean] whether the document content locale is RTL
+  # @param header_locale [String, Symbol] locale of the speaker name
+  # @return [Array(Integer, String, String)] updated speaker id, RTL label, and LTR label
   def latex_speaker(segment, speaker_id, rtl, header_locale)
     if speaker_id != segment.speaker_id && segment.speaking_person.present?
       speaker_id = segment.speaker_id
@@ -218,12 +380,22 @@ module LatexHelper
       rtl_speaker = ''
       ltr_speaker = ''
     else
-      speaker = latex_escape(speaker.to_s)
-
-      rtl_speaker = rtl ? " :#{speaker}" : ''
-      ltr_speaker = rtl ? '' : "#{speaker}: "
+      rtl_speaker = rtl ? latex_rtl_speaker(speaker) : ''
+      ltr_speaker = rtl ? '' : "#{latex_escape(speaker.to_s)}: "
     end
 
     [speaker_id, rtl_speaker, ltr_speaker]
+  end
+
+  # Format the text of a speaker label for RTL documents.
+  #
+  # The caller positions the label, so only the name and its trailing colon are
+  # built here. Names in a right-to-left script are wrapped in their script run
+  # so that the label keeps the name in its own font and direction.
+  #
+  # @param speaker [String] raw speaker name
+  # @return [String] LaTeX label including a trailing colon
+  def latex_rtl_speaker(speaker)
+    latex_multiscript(":#{speaker}")
   end
 end

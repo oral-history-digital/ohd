@@ -3,7 +3,8 @@
 
 <%
   content_locale_public = "#{content_locale}-public"
-  rtl = ["ara", "heb"].include?(content_locale.to_s)
+  rtl_script = latex_rtl_script(content_locale)
+  rtl = rtl_script.present?
   interviewee_name = interview.interviewee.display_name
   content_locale_human_label = content_locale_human
 
@@ -24,6 +25,24 @@
   tape = 0
   speaker_id = nil
 %>
+
+<% if rtl %>
+% Speaker label above the right margin of a segment in right-to-left documents.
+% The label is typeset on its own line and the following paragraph is pulled up
+% onto the same baseline, while its first line is shortened on the right by the
+% width of the label. That keeps the label at the visual start of the segment
+% (top right) even when the segment wraps over several lines.
+\newdimen\speakerlabwidth
+\newdimen\speakerfirstlinewidth
+\newcommand{\speakerlabeltopright}[1]{%
+  \settowidth{\speakerlabwidth}{\textit{#1}}%
+  \textit{#1}\par\nobreak
+  \vspace*{-\baselineskip}%
+  \speakerfirstlinewidth=\dimexpr\linewidth-\speakerlabwidth-0.6em\relax
+  \ifdim\speakerfirstlinewidth<1em \speakerfirstlinewidth=1em\fi
+  \parshape 2 0pt \speakerfirstlinewidth 0pt \linewidth
+}
+<% end %>
 
 \title{<%= title_latex %>}
 
@@ -99,7 +118,7 @@
   <% tape.segments.includes(:translations).each do |segment| %>
 
     <% if !segment.mainheading(content_locale).blank? %>
-      \section{<%= latex_escape(segment.mainheading(content_locale)) %>}
+      \section{<%= latex_multiscript(segment.mainheading(content_locale), rtl_script: rtl_script) %>}
       <% if tape != segment.tape.number %>
         <%= render partial: "latex/title",
           locals: {
@@ -122,7 +141,7 @@
     <% end %>
 
     <% if !segment.subheading(content_locale).blank? %>
-      \subsection{<%= latex_escape(segment.subheading(content_locale)) %>}
+      \subsection{<%= latex_multiscript(segment.subheading(content_locale), rtl_script: rtl_script) %>}
       <%= render partial: "latex/title",
         locals: {
           title: Timecode.new(segment.timecode).timecode[0..7],
@@ -154,16 +173,15 @@
 
         speaker_changed = previous_speaker_id.present? && previous_speaker_id != speaker_id
 
-        text = latex_multiscript(segment.text(content_locale_public))
+        text = latex_multiscript(segment.text(content_locale_public), rtl_script: rtl_script)
     %>
 
-    <% if ltr_speaker.present? %>
+    <% if rtl_speaker.present? %>
+      \speakerlabeltopright{<%= rtl_speaker %>}<%= text %>
+    <% elsif ltr_speaker.present? %>
       	\textit{<%= ltr_speaker %>} <%= text %>
     <% else %>
       <%= text %>
-    <% end %>
-    <% if rtl_speaker.present? %>
-      	\textit{<%= rtl_speaker %>}
     <% end %>
 
     <% if rtl %>
