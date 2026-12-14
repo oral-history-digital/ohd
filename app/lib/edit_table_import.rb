@@ -29,16 +29,60 @@ class EditTableImport
     @sheet = parse_sheet
   end
 
-  # Reads edit-table columns, preserving tab and semicolon precedence before comma detection.
+  # Reads translated edit-table headers, preserving tab and semicolon precedence before comma detection.
   # @return [Array<Hash>] Rows mapped to the interview's translated column headings
-  # @raise [Timecode::ImportFormatError] If required headers or the CSV delimiter are invalid
+  # @raise [Timecode::ImportFormatError] If headers are missing or ambiguous, or the CSV delimiter is invalid
   def parse_sheet
-    headers = interview.edit_table_headers(locale)
-    csv = ImportTableReader.open(file_path, headers: headers, preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep), ';'])
+    labels = interview.edit_table_headers(locale)
+    headers = translated_header_patterns(labels)
+    csv = ImportTableReader.open(
+      file_path,
+      headers: headers,
+      labels: labels,
+      preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep), ';']
+    )
     source = csv.sheet('default')
-    rows = ImportValidation.parse_table(source, headers: headers)
-    @translation_column_warnings = unassigned_translation_warnings(source.row(source.header_line))
+    rows = ImportValidation.parse_table(source, headers: headers, labels: labels)
+    source_headers = source.row(source.header_line)
+    duplicates = headers.filter_map do |column, pattern|
+      next unless source_headers.grep(pattern).many?
+
+      ImportValidation.issue('file.ambiguous_header', params: { column: labels.fetch(column) })
+    end
+    raise Timecode::ImportFormatError, duplicates if duplicates.any?
+
+    @translation_column_warnings = unassigned_translation_warnings(source_headers)
     rows
+  end
+
+  # Accepts database-translated headings in any language, preserving content-language suffixes.
+  # @param labels [Hash{Symbol => String}] Current UI labels for fallback matching and diagnostics
+  # @return [Hash{Symbol => Regexp}] Exact translated alternatives for each required column
+  def translated_header_patterns(labels)
+    prefix = 'edit_column_header.'
+    # Load all stored header languages together, so matching does not depend on the UI locale.
+    values = TranslationValue.where(TranslationValue.arel_table[:key].matches("#{prefix}%")).includes(:translations)
+    # Build a lookup such as 'tape_number' => ['Tape', 'Band'], excluding blank translations.
+    # The unassigned-language check also uses this lookup to recognize translated column labels.
+    @translated_header_labels = values.to_h do |value|
+      [value.key.delete_prefix(prefix),
+       value.translations.filter_map { |translation| translation.value.presence }]
+    end
+    labels.to_h do |column, label|
+      # Split translation_eng into the label key 'translation' and content language 'eng'.
+      # Fields without a language suffix, such as tape_number, keep their complete key.
+      field = column.to_s.sub(/_(?:[a-z]{3}(?:-[a-z]{3})?)\z/, '')
+      language = column.to_s.delete_prefix(field).delete_prefix('_')
+      headings = @translated_header_labels.fetch(field, []).map do |text|
+        # Transcript labels contain this placeholder; other content labels get their suffix below.
+        # This produces headings such as 'Transcript (ger)' and 'Übersetzung (eng)'.
+        text = text.gsub('%{original_locale}', original_locale) # rubocop:disable Style/FormatStringToken
+        language.empty? ? text : "#{text} (#{language})"
+      end
+      # Keep the current UI label as a fallback and escape all alternatives as literal text.
+      # Match the entire heading, so a column ending in (ger) cannot match a field for (eng).
+      [column, /\A(?:#{Regexp.union([label, *headings].uniq).source})\z/]
+    end
   end
 
   # Reports translation columns that cannot be imported without a translation-language assignment.
@@ -51,8 +95,9 @@ class EditTableImport
     label = TranslationValue.for('edit_column_header.translation', locale)
 
     # Matches localized headers like "Übersetzung (eng)" or "Translation (ukr-rus)" and captures the language code.
-    pattern = /\A#{Regexp.escape(label)}\s*\(\s*([a-z]{3}(?:-[a-z]{3})?)\s*\)\z/i
-    
+    labels = [label, *@translated_header_labels.fetch('translation', [])].uniq
+    pattern = /\A(?:#{Regexp.union(labels).source})\s*\(\s*([a-z]{3}(?:-[a-z]{3})?)\s*\)\z/i
+
     languages = headers.filter_map { |header| header.to_s.strip.match(pattern)&.[](1)&.downcase }.uniq
     (languages - interview.translation_alpha3s).map do |language|
       ImportValidation.issue(

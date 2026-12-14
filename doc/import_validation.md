@@ -19,7 +19,11 @@ the interview data may change between checking and importing.
 - Transcript spreadsheets support CSV, ODS, XLSX, XLSM, XLS, and XLM. Each worksheet
   needs timecode, speaker, and transcript columns; use the import template for
   accepted headings. Additional columns are allowed.
-- Edit-table CSV files use the interview's translated template headings.
+- Edit-table CSV files accept template headings in any language stored in the
+  translation database, independently of the UI language. Content-language
+  suffixes such as `(ger)` and `(eng)` must match. Duplicate columns for the same
+  field, such as both `Band` and `Tape`, are rejected. Error messages use the UI
+  language.
 - CSV files support tabs, semicolons, and commas. The reader detects the delimiter
   from the required headers and rejects ambiguous or inconsistent separators.
 - Spreadsheet and edit-table timecodes use `HH:MM:SS.mmm`, for example

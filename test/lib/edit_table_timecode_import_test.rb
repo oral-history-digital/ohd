@@ -300,6 +300,57 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     end
   end
 
+  test 'German edit-table headers import in English UI and English headers import in German UI' do
+    [[:de, :en], [:en, :de]].each do |header_locale, ui_locale|
+      with_table(['00:00:01.000'], header_locale: header_locale,
+        translation_columns: { 'ger' => ['German translation'] }) do |path|
+        importer = EditTableImport.new(@interview, path, ui_locale)
+        row = importer.validate!.sole
+        assert_equal '00:00:01.000', row[:timecode]
+        assert_equal 'INT', row[:speaker_designation]
+        assert_equal 'German translation', row[:translation_ger]
+        assert_empty importer.translation_column_warnings
+        labels = ImportSpeakerLabels.new({ interview: @interview, file_path: path, locale: ui_locale }, edit_table: true).call
+        assert_equal ['INT'], labels
+        importer.process
+        assert_equal '00:00:01.000', @interview.segments.reload.sole.timecode
+      end
+    end
+  end
+
+  test 'foreign-language extra translation columns still warn about unassigned languages' do
+    @interview.interview_languages.where("spec like '%_translation'").destroy_all
+    with_table(['00:00:01.000'], header_locale: :de, translation_columns: { 'rus' => ['Text'] }) do |path|
+      importer = EditTableImport.new(@interview, path, :en)
+      importer.validate!
+      assert_equal 'rus', importer.translation_column_warnings.sole[:params][:language]
+    end
+  end
+
+  test 'translated aliases for the same field are rejected rather than silently selecting a column' do
+    with_table(['00:00:01.000']) do |path|
+      table = CSV.read(path, **CSV_OPTIONS)
+      table.first << @interview.edit_table_headers(:en).fetch(:tape_number)
+      table.last << 2
+      CSV.open(path, 'w', **CSV_OPTIONS) { |csv| table.each { |row| csv << row } }
+      error = assert_raises(Timecode::ImportFormatError) { EditTableImport.new(@interview, path, :en).validate! }
+      assert_equal 'file.ambiguous_header', error.issues.sole[:code]
+      assert_equal @interview.edit_table_headers(:en).fetch(:tape_number), error.issues.sole[:params][:column]
+    end
+  end
+
+  test 'missing-header diagnostics retain UI labels and content-language suffixes remain significant' do
+    with_table(['00:00:01.000']) do |path|
+      table = CSV.read(path, **CSV_OPTIONS)
+      heading = @interview.edit_table_headers(:de).fetch(:translation_ger)
+      table.first[table.first.index(heading)] = heading.sub('(ger)', '(rus)')
+      CSV.open(path, 'w', **CSV_OPTIONS) { |csv| table.each { |row| csv << row } }
+      error = assert_raises(Timecode::ImportFormatError) { EditTableImport.new(@interview, path, :en).validate! }
+      assert_includes error.issues.map { |issue| issue[:params][:column] },
+        @interview.edit_table_headers(:en).fetch(:translation_ger)
+    end
+  end
+
   private
 
   # Writes an editing table with the interview's exported headers.
@@ -308,15 +359,16 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
   # @param speakers [Array<String>, nil] Optional speaker designation for each row
   # @param registry_references [Array<String>, nil] Register IDs for each row, separated by #
   # @param translation_columns [Hash{String => Array<String>}] Extra translation columns by language code
+  # @param header_locale [Symbol] Language of exported header labels
   # @param delimiter [String] CSV column separator
   # @yieldparam path [String] Temporary CSV path
   # @return [void]
-  def with_table(timecodes, tape_numbers: nil, speakers: nil, registry_references: nil, translation_columns: {}, delimiter: CSV_OPTIONS.fetch(:col_sep))
+  def with_table(timecodes, tape_numbers: nil, speakers: nil, registry_references: nil, translation_columns: {}, header_locale: :de, delimiter: CSV_OPTIONS.fetch(:col_sep))
     Tempfile.create(['edit-table', '.csv']) do |file|
-      header = CSV.parse(EditTableImportTemplate.new(@interview, :de).csv, **CSV_OPTIONS).first
+      header = CSV.parse(EditTableImportTemplate.new(@interview, header_locale).csv, **CSV_OPTIONS).first
       csv = CSV.new(file, **CSV_OPTIONS.merge(col_sep: delimiter))
       translation_columns.each_key do |code|
-        heading = "#{TranslationValue.for('edit_column_header.translation', :de)} (#{code})"
+        heading = "#{TranslationValue.for('edit_column_header.translation', header_locale)} (#{code})"
         header << heading unless header.include?(heading)
       end
       csv << header
@@ -324,7 +376,7 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
         values = [tape_numbers ? tape_numbers[index] : 1, timecode, speakers ? speakers[index] : 'INT']
         values[@interview.edit_table_header_columns.index('registry_references')] = registry_references[index] if registry_references
         translation_columns.each do |code, texts|
-          heading = "#{TranslationValue.for('edit_column_header.translation', :de)} (#{code})"
+          heading = "#{TranslationValue.for('edit_column_header.translation', header_locale)} (#{code})"
           values[header.index(heading)] = texts[index]
         end
         csv << values
