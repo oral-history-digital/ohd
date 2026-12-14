@@ -2,7 +2,7 @@
   "name": "ohd",
   "repository": "https://github.com/oral-history-digital/ohd",
   "license": "AGPL-3.0-only",
-  "version": "2.13.3",
+  "version": "2.14.0",
   "engines": {
     "node": ">=22 <=24"
   },
