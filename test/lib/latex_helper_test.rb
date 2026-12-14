@@ -58,6 +58,42 @@ class LatexHelperTest < ActiveSupport::TestCase
     assert_equal('\\texttamil{தமிழ்} https://example.org/interviews/A-1', mixed)
   end
 
+  test 'latex_multiscript keeps arabic punctuation and diacritics inside the arabic run' do
+    converted = latex_multiscript('مرحبا، كيف حالك؟')
+
+    assert_equal('\\textarabic{مرحبا، كيف حالك؟}', converted)
+  end
+
+  test 'latex_multiscript keeps combining marks inside the arabic run' do
+    converted = latex_multiscript('كِتاب وَمَدرسة')
+
+    assert_equal('\\textarabic{كِتاب وَمَدرسة}', converted)
+  end
+
+  test 'latex_multiscript keeps hebrew punctuation inside the hebrew run' do
+    converted = latex_multiscript('שלום, עולם! מה שלומך')
+
+    assert_equal('\\texthebrew{שלום, עולם! מה שלומך}', converted)
+  end
+
+  test 'latex_multiscript wraps whole arabic text when rtl_script is given' do
+    converted = latex_multiscript('مرحبا hello، 1945.', rtl_script: :arabic)
+
+    assert_equal('\\textarabic{مرحبا hello، 1945.}', converted)
+  end
+
+  test 'latex_multiscript wraps whole hebrew text when rtl_script is given' do
+    converted = latex_multiscript('שלום hello, 1945.', rtl_script: :hebrew)
+
+    assert_equal('\\texthebrew{שלום hello, 1945.}', converted)
+  end
+
+  test 'latex_multiscript keeps latin punctuation outside arabic runs in ltr text' do
+    converted = latex_multiscript('Er sagte: مرحبا.')
+
+    assert_equal('Er sagte: \\textarabic{مرحبا}.', converted)
+  end
+
   test 'latex_multiscript decodes html entities and escapes latex chars' do
     converted = latex_multiscript('archive&#39;s terms & conditions')
 
@@ -72,6 +108,14 @@ class LatexHelperTest < ActiveSupport::TestCase
 
   test 'latex_multiscript returns empty string for nil' do
     assert_equal('', latex_multiscript(nil))
+  end
+
+  test 'latex_rtl_script returns script for rtl content locales' do
+    assert_equal(:arabic, latex_rtl_script('ara'))
+    assert_equal(:arabic, latex_rtl_script('ar'))
+    assert_equal(:hebrew, latex_rtl_script('heb'))
+    assert_equal(:hebrew, latex_rtl_script('he'))
+    assert_nil(latex_rtl_script('ger'))
   end
 
   test 'latex_escape escapes latex special characters' do
@@ -168,7 +212,7 @@ class LatexHelperTest < ActiveSupport::TestCase
   test 'latex_metadata_line renders script-aware label and value' do
     line = latex_metadata_line('ملاحظات', 'نص عربي')
 
-    assert_equal('\\par{\\textarabic{ملاحظات}: \\textarabic{نص} \\textarabic{عربي}}', line)
+    assert_equal('\\par{\\textarabic{ملاحظات}: \\textarabic{نص عربي}}', line)
   end
 
   test 'latex_metadata_line does not emit html entities' do

@@ -124,6 +124,28 @@ class Interview::ExportTest < ActiveSupport::TestCase
     assert_match(/\\speakerlabeltopright\{[^{}]+\}\\texthebrew\{שלום\}/, latex)
   end
 
+  test 'should wrap arabic transcript segment in one rtl run' do
+    segment = interview.segments.first
+    segment.translations.create!(locale: 'ara-public', text: 'مرحبا، كيف حالك؟ كِتاب')
+
+    latex = LatexToPdf.stub(:generate_pdf, ->(code, _config) { code }) do
+      interview.to_pdf(:de, 'ara')
+    end
+
+    assert_match(/\\textarabic\{مرحبا، كيف حالك؟ كِتاب\}/, latex)
+  end
+
+  test 'should wrap hebrew transcript segment in one rtl run' do
+    segment = interview.segments.first
+    segment.translations.create!(locale: 'heb-public', text: 'שלום, עולם! מה שלומך?')
+
+    latex = LatexToPdf.stub(:generate_pdf, ->(code, _config) { code }) do
+      interview.to_pdf(:de, 'heb')
+    end
+
+    assert_match(/\\texthebrew\{שלום, עולם! מה שלומך\?\}/, latex)
+  end
+
   test 'should not use the rtl speaker label for ltr transcripts' do
     latex = LatexToPdf.stub(:generate_pdf, ->(code, _config) { code }) do
       interview.to_pdf(:ru, 'ger')

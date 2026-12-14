@@ -3,7 +3,8 @@
 
 <%
   content_locale_public = "#{content_locale}-public"
-  rtl = ["ara", "heb"].include?(content_locale.to_s)
+  rtl_script = latex_rtl_script(content_locale)
+  rtl = rtl_script.present?
   interviewee_name = interview.interviewee.display_name
   content_locale_human_label = content_locale_human
 
@@ -117,7 +118,7 @@
   <% tape.segments.includes(:translations).each do |segment| %>
 
     <% if !segment.mainheading(content_locale).blank? %>
-      \section{<%= latex_escape(segment.mainheading(content_locale)) %>}
+      \section{<%= latex_multiscript(segment.mainheading(content_locale), rtl_script: rtl_script) %>}
       <% if tape != segment.tape.number %>
         <%= render partial: "latex/title",
           locals: {
@@ -140,7 +141,7 @@
     <% end %>
 
     <% if !segment.subheading(content_locale).blank? %>
-      \subsection{<%= latex_escape(segment.subheading(content_locale)) %>}
+      \subsection{<%= latex_multiscript(segment.subheading(content_locale), rtl_script: rtl_script) %>}
       <%= render partial: "latex/title",
         locals: {
           title: Timecode.new(segment.timecode).timecode[0..7],
@@ -172,7 +173,7 @@
 
         speaker_changed = previous_speaker_id.present? && previous_speaker_id != speaker_id
 
-        text = latex_multiscript(segment.text(content_locale_public))
+        text = latex_multiscript(segment.text(content_locale_public), rtl_script: rtl_script)
     %>
 
     <% if rtl_speaker.present? %>
