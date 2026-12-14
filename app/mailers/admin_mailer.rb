@@ -42,16 +42,34 @@ class AdminMailer < ApplicationMailer
     )
   end
 
+  # Sends job completion or failure details, including the destination tape and links skipped during import.
+  # Tape IDs are resolved only within the supplied interview.
+  # @return [Mail::Message] Completion or error notification
   def finished_job
     @receiver = params[:receiver]
     @type = params[:type]
     @interview = params[:interview]
+    @tape_number = @interview.tapes.find_by(id: params[:tape_id])&.number if @interview && params[:tape_id]
     @project = params[:project]
     @project_name = (@project && @project.name) || (@interview && @interview.project.name)
     @file = params[:file]
     @filename = params[:filename] || (@file && @file.split('/').last)
     @locale = params[:locale]
     @error = params[:error]
+    if @error.is_a?(Timecode::ImportFormatError)
+      @import_error_message = ImportValidationMessages.render(
+        @error.issues, @receiver.locale_with_project_fallback(@project || @interview&.project)
+      )
+    end
+    if !@error && params[:warnings].present?
+      warnings = params[:warnings]
+      summary = ImportValidation.issue(
+        'registry.skipped_summary', params: { count: warnings.sum { |warning| warning.fetch(:params).fetch(:count) } }
+      )
+      @import_warning_message = ImportValidationMessages.render(
+        [summary, *warnings], @receiver.locale_with_project_fallback(@project || @interview&.project)
+      )
+    end
     subject = "Interview-Archiv #{@project_name} - #{TranslationValue.for('jobs.'+@type, 'de')} #{@filename}"
     mail(
       subject: subject,
