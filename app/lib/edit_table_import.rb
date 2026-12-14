@@ -81,7 +81,8 @@ class EditTableImport
       end
       # Keep the current UI label as a fallback and escape all alternatives as literal text.
       # Match the entire heading, so a column ending in (ger) cannot match a field for (eng).
-      [column, /\A(?:#{Regexp.union([label, *headings].uniq).source})\z/]
+      patterns = [label, *headings].uniq.map { |heading| /\A#{Regexp.escape(heading)}\z/ }
+      [column, Regexp.union(patterns)]
     end
   end
 
@@ -94,11 +95,16 @@ class EditTableImport
 
     label = TranslationValue.for('edit_column_header.translation', locale)
 
-    # Matches localized headers like "Übersetzung (eng)" or "Translation (ukr-rus)" and captures the language code.
+    # Parse the label and language with a fixed pattern; compare translated labels as plain strings.
     labels = [label, *@translated_header_labels.fetch('translation', [])].uniq
-    pattern = /\A(?:#{Regexp.union(labels).source})\s*\(\s*([a-z]{3}(?:-[a-z]{3})?)\s*\)\z/i
+    pattern = /\A(.+?)\s*\(\s*([a-z]{3}(?:-[a-z]{3})?)\s*\)\z/i
 
-    languages = headers.filter_map { |header| header.to_s.strip.match(pattern)&.[](1)&.downcase }.uniq
+    languages = headers.filter_map do |header|
+      match = header.to_s.strip.match(pattern)
+      next unless match && labels.any? { |candidate| candidate.casecmp?(match[1]) }
+
+      match[2].downcase
+    end.uniq
     (languages - interview.translation_alpha3s).map do |language|
       ImportValidation.issue(
         'translation.unassigned_language', params: { language: language, column: "#{label} (#{language})" }

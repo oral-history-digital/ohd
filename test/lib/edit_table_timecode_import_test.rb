@@ -351,6 +351,39 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     end
   end
 
+  test 'translated header punctuation is literal and cannot act as a regular expression' do
+    value = TranslationValue.find_by!(key: 'edit_column_header.tape_number')
+    value.update!(value: 'Tape [number].+', locale: :en)
+    with_table(['00:00:01.000'], header_locale: :en) do |path|
+      importer = EditTableImport.new(@interview, path, :de)
+      assert_equal '1', importer.validate!.sole[:tape_number]
+      table = CSV.read(path, **CSV_OPTIONS)
+      index = table.first.index('Tape [number].+')
+      table.first[index] = 'Tape nnn'
+      CSV.open(path, 'w', **CSV_OPTIONS) { |csv| table.each { |row| csv << row } }
+      assert_raises(Timecode::ImportFormatError) { EditTableImport.new(@interview, path, :de) }
+    end
+  end
+
+  test 'translation warning matches literal labels with punctuation case and surrounding spaces' do
+    @interview.interview_languages.where("spec like '%_translation'").destroy_all
+    value = TranslationValue.find_by!(key: 'edit_column_header.translation')
+    value.update!(value: 'Translation [text].+', locale: :en)
+    with_table(['00:00:01.000'], header_locale: :en, translation_columns: { 'rus' => ['Text'] }) do |path|
+      table = CSV.read(path, **CSV_OPTIONS)
+      index = table.first.index('Translation [text].+ (rus)')
+      table.first[index] = ' translation [TEXT].+ ( RUS ) '
+      CSV.open(path, 'w', **CSV_OPTIONS) { |csv| table.each { |row| csv << row } }
+      importer = EditTableImport.new(@interview, path, :de)
+      importer.validate!
+      assert_equal 'rus', importer.translation_column_warnings.sole[:params][:language]
+      table.first[index] = 'Translation ttt (rus)'
+      CSV.open(path, 'w', **CSV_OPTIONS) { |csv| table.each { |row| csv << row } }
+      importer.validate!
+      assert_empty importer.translation_column_warnings
+    end
+  end
+
   private
 
   # Writes an editing table with the interview's exported headers.
