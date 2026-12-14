@@ -153,7 +153,7 @@ class RegistryEntry < ApplicationRecord
     left_outer_joins(registry_names: [:translations, :registry_name_type]).
     where('registry_name_translations.locale = ? OR registry_name_translations.locale IS NULL', locale).
     group('registry_entries.id').
-    order('GROUP_CONCAT(DISTINCT registry_name_translations.descriptor COLLATE utf8mb4_general_ci ORDER BY registry_name_types.order_priority, registry_names.name_position SEPARATOR " ")')
+    order('GROUP_CONCAT(DISTINCT registry_name_translations.descriptor COLLATE utf8mb4_unicode_ci ORDER BY registry_name_types.order_priority, registry_names.name_position SEPARATOR " ")')
   }
 
   # Filter registry entries that have reference types defined on them.

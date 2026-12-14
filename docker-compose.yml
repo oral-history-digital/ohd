@@ -127,6 +127,7 @@ services:
     volumes:
       - db-data:/var/lib/mysql
       - ./docker/db/init:/docker-entrypoint-initdb.d:ro
+      - ./docker/db/conf.d/00-utf8mb4.cnf:/etc/mysql/conf.d/00-utf8mb4.cnf:ro
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD_PRODUCTION:-changeme}
       MYSQL_DATABASE: ${MYSQL_DATABASE_PRODUCTION:-ohd_production}
