@@ -25,7 +25,7 @@ class MetadataImport
 
       interview.find_or_create_tapes(row[:tape_count])
 
-      update_or_create_interviewee(project, interview, row)
+      interviewee = update_or_create_interviewee(project, interview, row)
 
       project.contribution_types.each do |contribution_type|
         if contribution_type.use_in_export# && contribution_type.code != 'interviewee'
@@ -35,17 +35,34 @@ class MetadataImport
 
       project.registry_reference_type_import_metadata_fields.each do |field|
         registry_entries = find_or_create_registry_entries(field, row, locale)
-        if !registry_entries.empty?
-          ref_object = field.ref_object_type == 'Interview' ? interview : interview.interviewee
-          destroy_references(ref_object, field.registry_reference_type_id, interview)
-          create_references(registry_entries, interview, ref_object, field.registry_reference_type_id)
+        next if registry_entries.empty?
+
+        ref_object = field.ref_object_type == 'Interview' ? interview : interviewee
+        if ref_object.nil?
+          Rails.logger.warn(
+            "MetadataImport: no #{field.ref_object_type} for #{interview.archive_id}, " \
+            "skipping metadata field #{field.name}"
+          )
+          next
         end
+
+        destroy_references(ref_object, field.registry_reference_type_id, interview)
+        create_references(registry_entries, interview, ref_object, field.registry_reference_type_id)
       end
+
+      update_or_create_events(interviewee, row) if interviewee
 
       interview.touch
     end
   end
 
+  # Creates or updates the interview of one import row from the row's interview columns.
+  #
+  # @param project [Project] Project owning the interview
+  # @param row [Hash] Parsed CSV row
+  # @return [Interview] Persisted interview
+  # @raise [RuntimeError] If the row cannot be stored, e.g. because the archive_id does not
+  #   match the project's archive_id configuration or the media type is missing
   def update_or_create_interview(project, row)
     interview_data = {
       project_id: project.id,
@@ -58,7 +75,9 @@ class MetadataImport
       duration: row[:duration],
       observations: row[:observations],
       description: row[:description],
+      notes: row[:notes],
       pseudo_links: row[:link_to_interview],
+      include_notes_in_transcript_pdf: row[:include_notes_in_transcript_pdf].present? ? truthy?(row[:include_notes_in_transcript_pdf]) : nil,
     }
 
     interview = Interview.find_by_archive_id(row[:archive_id])
@@ -80,7 +99,12 @@ class MetadataImport
     else
       interview = Interview.create interview_data
     end
-    interview.save
+
+    unless interview.persisted?
+      raise "MetadataImport: could not save interview #{row[:archive_id].inspect}: " \
+        "#{interview.errors.full_messages.join(', ')}"
+    end
+
     interview
   end
 
@@ -88,9 +112,16 @@ class MetadataImport
     Tape.find_or_create_by interview_id: interview.id, media_id: "#{interview.archive_id.upcase}_01_01", workflow_state: "digitized", time_shift: 0, number: 1 
   end
 
+  # Creates or updates the interviewee (and its contribution) of one import row.
+  #
+  # @param project [Project] Project owning the person
+  # @param interview [Interview] Persisted interview of the row
+  # @param row [Hash] Parsed CSV row
+  # @return [Person] Interviewee of the interview
   def update_or_create_interviewee(project, interview, row)
     interviewee_data = {
       project_id: project.id,
+      title: title_key(row[:title]),
       first_name: row[:first_name],
       last_name: row[:last_name],
       birth_name: row[:birth_name],
@@ -105,8 +136,10 @@ class MetadataImport
       biography: {text: row[:biography], workflow_state: %w(yes y ja j true t).include?(row[:biography_public]) ? 'public' : 'unshared'},
     }.select{|k,v| v != nil}
 
-    if interview.interviewee
-      interview.interviewee.update interviewee_data
+    interviewee = interview.interviewee
+
+    if interviewee
+      interviewee.update interviewee_data
     else
       interviewee = Person.find_or_create_by project_id: project.id, first_name: row[:first_name], last_name: row[:last_name]
       interviewee.update interviewee_data
@@ -117,6 +150,62 @@ class MetadataImport
         workflow_state: 'public'
       )
     end
+
+    interviewee
+  end
+
+  # Creates or updates the interviewee's events for every event type of the project
+  # whose start date column is filled. Rows without a start date leave events untouched.
+  #
+  # @param interviewee [Person] Interviewee owning the events
+  # @param row [Hash] Parsed CSV row
+  # @return [void]
+  def update_or_create_events(interviewee, row)
+    project.event_types.order(:id).each do |event_type|
+      start_date = parse_date(row[MetadataImportTemplate.event_column_key(event_type.id, :start_date)])
+      next unless start_date
+
+      end_date = parse_date(row[MetadataImportTemplate.event_column_key(event_type.id, :end_date)]) || start_date
+      display_date = row[MetadataImportTemplate.event_column_key(event_type.id, :display_date)].presence
+
+      event = Event.find_or_initialize_by(eventable: interviewee, event_type_id: event_type.id)
+      event.start_date = start_date
+      event.end_date = end_date
+      event.display_date = display_date if display_date
+      event.save!
+    end
+  end
+
+  # Maps a title label or enum key from the import file to a Person title key.
+  # Labels are matched against the localized female TranslationValues.
+  #
+  # @param value [String, nil] Title label such as "Dr.", "Prof." or "Prof. Dr."
+  # @return [String, nil] Person title enum key or nil for blank/unknown values
+  def title_key(value)
+    return nil if value.blank?
+
+    value = value.strip
+    MetadataImportTemplate::TITLE_KEYS.find do |key|
+      MetadataImportTemplate.title_label(key, @locale) == value
+    end || (Person.titles.key?(value) ? value : nil)
+  end
+
+  # Parses a mm/dd/yyyy date from the import file.
+  #
+  # @param value [String, nil] Date string in the format mm/dd/yyyy
+  # @return [Date, nil] Parsed date or nil when blank or invalid
+  def parse_date(value)
+    return nil if value.blank?
+
+    Date.strptime(value.to_s.strip, '%m/%d/%Y')
+  rescue Date::Error
+    nil
+  end
+
+  # @param value [String, nil] Cell value
+  # @return [Boolean] true for common affirmative spellings
+  def truthy?(value)
+    %w(yes y ja j true t).include?(value.to_s.strip.downcase)
   end
 
   def gender(name)
@@ -196,9 +285,18 @@ class MetadataImport
     end
   end
 
+  # Deletes the references of one ref object for a metadata field, limited to the imported interview.
+  #
+  # @param ref_object [Interview, Person, nil] Object the references belong to
+  # @param ref_type_id [Integer, nil] Registry reference type of the metadata field
+  # @param interview [Interview] Imported interview
+  # @return [void]
   def destroy_references(ref_object, ref_type_id, interview)
-    if ref_type_id
-      ref_object&.registry_references.where(registry_reference_type_id: ref_type_id, interview_id: interview.id).destroy_all
-    end
+    return if ref_object.nil? || ref_type_id.nil?
+
+    ref_object.registry_references.where(
+      registry_reference_type_id: ref_type_id,
+      interview_id: interview.id
+    ).destroy_all
   end
 end
