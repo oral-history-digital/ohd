@@ -1,0 +1,14 @@
+# Server defaults for the bundled MariaDB instance.
+#
+# The application expects utf8mb4 / utf8mb4_unicode_ci everywhere (see
+# db/migrate/20261211100000_convert_database_to_utf8mb4_unicode_ci.rb).
+# MariaDB's default collation for utf8mb4 is utf8mb4_general_ci, which is why
+# tables created without an explicit collation ended up mixing collations.
+
+[mysqld]
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+innodb_default_row_format = dynamic
+
+[client]
+default-character-set = utf8mb4
