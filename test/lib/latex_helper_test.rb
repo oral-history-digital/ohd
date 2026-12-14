@@ -234,15 +234,32 @@ class LatexHelperTest < ActiveSupport::TestCase
     assert_equal('Ingmar Interviewer: ', ltr_speaker)
   end
 
-  test 'latex_speaker returns rtl speaker suffix for new speaker' do
+  test 'latex_speaker returns rtl speaker label for new speaker' do
     person = OpenStruct.new(name: { ar: 'إنغمار' })
     segment = OpenStruct.new(speaker_id: 9, speaking_person: person)
 
     speaker_id, rtl_speaker, ltr_speaker = latex_speaker(segment, nil, true, :ar)
 
     assert_equal(9, speaker_id)
-    assert_equal(' :إنغمار', rtl_speaker)
+    assert_equal(':\\textarabic{إنغمار}', rtl_speaker)
     assert_equal('', ltr_speaker)
+  end
+
+  test 'latex_speaker returns rtl speaker label for latin speaker name' do
+    person = OpenStruct.new(name: { en: 'Safran, Ilana' })
+    segment = OpenStruct.new(speaker_id: 11, speaking_person: person)
+
+    _speaker_id, rtl_speaker, _ltr_speaker = latex_speaker(segment, nil, true, :en)
+
+    assert_equal(':Safran, Ilana', rtl_speaker)
+  end
+
+  test 'latex_rtl_speaker keeps latin names unchanged' do
+    assert_equal(':Safran, Ilana', latex_rtl_speaker('Safran, Ilana'))
+  end
+
+  test 'latex_rtl_speaker wraps hebrew names as hebrew runs' do
+    assert_equal(':\\texthebrew{ספרן}', latex_rtl_speaker('ספרן'))
   end
 
   test 'latex_speaker suppresses duplicate speaker labels' do
