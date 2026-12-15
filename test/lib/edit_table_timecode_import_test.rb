@@ -22,6 +22,17 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     assert_equal designation, contribution.reload.speaker_designation
   end
 
+  test 'edit-table import maps upload labels without changing saved designations' do
+    contribution = @interview.contributions.first
+    contribution.update!(speaker_designation: 'FT')
+    with_table(['00:00:01.000'], speakers: ['speaker_00']) do |path|
+      EditTableImport.new(@interview, path, :de, false,
+        contributions_attributes: { '0' => { id: contribution.id, speaker_designation: 'speaker_00' } }).process
+    end
+    assert_equal contribution.person_id, @interview.segments.reload.sole.speaker_id
+    assert_equal 'FT', contribution.reload.speaker_designation
+  end
+
   test 'discovers checks and imports edit tables with tab semicolon and comma delimiters' do
     ["\t", ';', ','].each do |delimiter|
       with_table(['00:00:01.000'], delimiter: delimiter) do |path|

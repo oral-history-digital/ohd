@@ -21,9 +21,6 @@ class TranscriptSegmentImport
   def call(rows)
     @interview.with_lock(requires_new: true) do
       rows = validate!(rows)
-      (@options[:contributions_attributes] || {}).each_value do |attributes|
-        @interview.contributions.find(attributes[:id]).update!(speaker_designation: attributes[:speaker_designation])
-      end
       @tape.segments.each(&:destroy!) if @options[:delete_existing]
 
       rows.each do |row|

@@ -67,7 +67,10 @@ References-only imports skip this warning because they do not import text.
 
 Transcript uploads also check that the destination language is assigned to the
 interview and permitted for transcript import. Tapes and speaker mappings are
-resolved within the authorized interview.
+resolved within the authorized interview. Speaker mappings apply only to that upload:
+file labels resolve to people for segment speaker assignments and do not change
+contributors' saved speaker designations. This applies to spreadsheet, subtitle,
+ODT, and edit-table imports, including speaker-only updates.
 
 ## Duration errors and plausibility warnings
 

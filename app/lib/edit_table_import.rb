@@ -120,9 +120,6 @@ class EditTableImport
     RefreshSearchIndexJob.batch do
       interview.with_lock(requires_new: true) do
         validate!
-        (@options[:contributions_attributes] || {}).each_value do |attributes|
-          interview.contributions.find(attributes[:id]).update!(speaker_designation: attributes[:speaker_designation])
-        end
         unless only_references
           interview.tapes.each(&:destroy!)
           interview.find_or_create_tapes(sheet.map { |row| row[:tape_number].to_i }.max)

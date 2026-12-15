@@ -21,6 +21,12 @@ class Contribution < ApplicationRecord
 
   refresh_search_index_on :interview_id, :person_id, :contribution_type_id, :workflow_state
 
+  # Uses calculated person initials when no interview-specific designation is stored.
+  # @return [String, nil] Manual designation or the person's current initials
+  def speaker_designation
+    super.presence || person&.initials
+  end
+
   # Refreshes names, contribution text and archive assignments on both sides.
   #
   # @return [Hash{String => Array<Integer>}] Person, biography and interview documents
