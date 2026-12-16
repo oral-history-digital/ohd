@@ -57,7 +57,9 @@ This guide covers:
 - Podman only when building and pushing an image locally. CI-built images use
   `--skip-push` and do not require Podman in the deploy devcontainer.
 - SSH access to the server as the instance's deploy user
-- GitHub Container Registry credentials (see section 3)
+- GitHub Container Registry credentials only for private images or building and
+  pushing images (see section 3). Public images deployed with `--skip-push`
+  require no GitHub credentials.
 
 **Server**
 
@@ -114,8 +116,14 @@ Check these deployment-specific values before running setup:
 - `DEPLOY_RAILS_ENV` defaults to `production`; set it to `staging` for a Rails
   staging instance. `DEPLOY_ARCH` defaults to `amd64`.
 - Set `OHD_EXTRA_HOSTS` only when Rails must accept additional hostnames.
-- Set `GITHUB_ACTOR` and `GITHUB_TOKEN` for GHCR access. The token needs
-  `read:packages`, or `write:packages` if you push images.
+- For an existing public image, leave both `GITHUB_ACTOR` and `GITHUB_TOKEN`
+  unset and use `--version "$IMAGE_TAG" --skip-push` with `setup` or `deploy`.
+  The wrapper enables anonymous GHCR pulls, bypassing Kamal 2.12's credential
+  requirement and registry login. `-P` is also supported.
+- For private images, set both `GITHUB_ACTOR` and `GITHUB_TOKEN`; the token
+  needs `read:packages`. Building and pushing images requires credentials with
+  `write:packages`. Supplied credentials retain Kamal's normal validation and
+  login behavior, including when using `--skip-push`.
 
 Kamal mounts `files`, `logs`, `tmp/cache`, `tmp/files`, and `clamav-db` under
 `DEPLOY_STORAGE_DIR` into both app roles. The ClamAV signature mount is

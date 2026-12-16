@@ -112,6 +112,10 @@ and set `DEPLOY_SSH_KEY` to the matching container path.
     ```
 
     The Capistrano examples use its Docker-specific `docker:deploy` flow.
+    Public images need no GitHub credentials: leave both `GITHUB_ACTOR` and
+    `GITHUB_TOKEN` unset. Private images require both variables and a token with
+    `read:packages`.
+
     For Kamal server bootstrap and first setup, see [the Kamal guide](../../doc/kamal.md).
 
 4. **Switch back to development** when done:

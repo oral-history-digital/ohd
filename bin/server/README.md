@@ -81,6 +81,9 @@ its `DEPLOY_SSH_USER` account on the server. They may have different names.
 Use `bin/kamal deploy -d <destination> --version <published-image-tag> --skip-push`
 for subsequent releases. The wrapper creates the ignored empty destination
 file required by Kamal.
+For public images, leave both `GITHUB_ACTOR` and `GITHUB_TOKEN` unset; the
+wrapper skips registry authentication with `--skip-push`. Private images require
+both variables and a token with `read:packages`.
 
 To inspect the layout directly with `bin/server/layout.rb <destination>`, load the
 instance's environment first; the Ruby script does not load it itself.

@@ -38,4 +38,15 @@ if [ ! -e "$destination_file" ]; then
   printf '{}\n' > "$destination_file"
 fi
 
+# For --skip-push use public available ghcr image without credentials
+for argument in "$@"; do
+  case "$argument" in
+    --skip-push|-P)
+      if [ -z "${GITHUB_ACTOR:-}" ] && [ -z "${GITHUB_TOKEN:-}" ]; then
+        exec bundle exec ruby -r ./.kamal/public_image.rb -S kamal-podman "$@"
+      fi
+      ;;
+  esac
+done
+
 exec bundle exec kamal-podman "$@"
