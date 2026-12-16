@@ -22,11 +22,11 @@ class TranscriptOdtImport
         tape.assign_attributes(duration: duration, time_shift: shift)
         tape.save!
       end
-      (@options[:contributions_attributes] || {}).each_value do |attributes|
-        @interview.contributions.find(attributes[:id]).update!(speaker_designation: attributes[:speaker_designation])
-      end
       @tape.segments.each(&:destroy!) if @options[:delete_existing]
-      @interview.create_or_update_segments_from_text(file_path, @tape.id, @locale)
+      @interview.create_or_update_segments_from_text(
+        file_path, @tape.id, @locale,
+        contributions: TranscriptImportContributions.resolve(@interview, @options[:contributions_attributes])
+      )
     end
   end
 

@@ -93,6 +93,9 @@ test('falls back to text fields when the file contains no speaker labels', () =>
             speakerOptions={[]}
         />
     );
+    expect(screen.getByRole('group')).toHaveAccessibleDescription(
+        'import_validation.speaker_mapping_help'
+    );
     expect(screen.getByRole('textbox', { name: 'Alice Miller' })).toHaveValue(
         'INT'
     );

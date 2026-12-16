@@ -190,14 +190,15 @@ class Segment < ApplicationRecord
     # Splits text at speaker designations and reuses or creates timed segments.
     #
     # @param segment [Segment] Segment at the start of the transcript interval
-    # @param opts [Hash] Transcript text, locale, tape, and timing options
+    # @param opts [Hash] Transcript text, locale, tape, timing, and optional temporary contributions
     # @return [nil]
     # @raise [ArgumentError] If an estimated start is negative or nonfinite
     # @raise [ActiveRecord::RecordInvalid] If a generated segment cannot be saved
     def assign_speakers_and_update_text(segment, opts)
       tape = Tape.find opts[:tape_id]
 
-      speaker_designations = segment.interview.contributions.pluck(:speaker_designation).reject(&:blank?)
+      contributions = opts[:contributions] || segment.interview.contributions
+      speaker_designations = contributions.map(&:speaker_designation).reject(&:blank?).uniq
       #
       # regexps with capture groups, e.g. /(speaker one:)|(speaker two:)/
       #
@@ -206,7 +207,7 @@ class Segment < ApplicationRecord
       #
       # splitted_text is an array containing [speaker_designation1, text_of_speaker1, speaker_designation2, text_of_speaker2, etc.]
       #
-      splitted_text = segment.interview.contributions.empty? ? [opts[:text]] : opts[:text] && opts[:text].split(all_speakers_regexp).reject(&:empty?)
+      splitted_text = speaker_designations.empty? ? [opts[:text]] : opts[:text] && opts[:text].split(all_speakers_regexp).reject(&:empty?)
       time_per_char = calculate_time_per_char(speaker_designations, opts)
 
       # clean erraneously added blanks
@@ -219,8 +220,8 @@ class Segment < ApplicationRecord
         if splitted_text.length.even?
           speaker_designation = splitted_text.shift
           atts[:text] = splitted_text.shift.gsub(/\n+/, '')
-          person_id = segment.interview.contributions.select { |c| c.speaker_designation == speaker_designation}.first&.person_id
-          atts[:speaker_id] = person_id if person_id
+          person_ids = contributions.select { |c| c.speaker_designation == speaker_designation }.map(&:person_id).uniq
+          atts[:speaker_id] = person_ids.one? ? person_ids.first : nil
         else
           atts[:text] = splitted_text.shift.gsub(/\n+/, '')
           atts[:speaker_id] = segment.prev && segment.prev.speaker_id if !segment.speaker_id && segment.prev&.speaker_id

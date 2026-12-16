@@ -698,8 +698,14 @@ class Interview < ApplicationRecord
     TranscriptSpreadsheetImport.new(tape, locale, import_options).call(file_path)
   end
 
-  # tape_id is a dummy here
-  def create_or_update_segments_from_text(file_path, tape_id, locale)
+  # Imports ODT text using temporary speaker labels when supplied.
+  #
+  # @param file_path [String] Uploaded ODT path
+  # @param tape_id [Integer] Destination tape belonging to this interview
+  # @param locale [String] Transcript locale
+  # @param contributions [Array<Contribution>, nil] Detached contributions with upload labels
+  # @return [Boolean, nil] Segment import result
+  def create_or_update_segments_from_text(file_path, tape_id, locale, contributions: nil)
     tape = tapes.find(tape_id)
     data = File.read file_path
     text = Yomu.read :text, data
@@ -710,7 +716,8 @@ class Interview < ApplicationRecord
       tape_id: tape_id,
       text: text,
       locale: locale,
-      split: true
+      split: true,
+      contributions: contributions
     })
   end
 

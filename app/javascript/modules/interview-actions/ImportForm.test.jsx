@@ -174,3 +174,74 @@ test.each([
         }
     }
 );
+
+test.each([
+    ['transcript', 'transcripts', 'file.edit_table_in_transcript'],
+    ['edit_table', 'edit_tables', 'file.transcript_in_edit_table'],
+])(
+    '%s shows wrong-file guidance immediately and clears it when the file is replaced',
+    async (scope, resource, code) => {
+        window.fetch = jest.fn().mockResolvedValue({
+            status: 422,
+            json: async () => ({
+                valid: false,
+                issues: [{ code, params: {}, location: {} }],
+            }),
+        });
+        render(
+            <ImportForm
+                scope={scope}
+                resource={resource}
+                onCancel={jest.fn()}
+                submitData={jest.fn()}
+                submitText="import"
+                values={{ archive_id: 'adg001' }}
+                elements={[
+                    {
+                        attribute: 'data',
+                        type: 'file',
+                        elementType: 'input',
+                        validate: (value) => value instanceof File,
+                    },
+                ]}
+            />
+        );
+        fireEvent.change(
+            screen.getByLabelText(`activerecord.attributes.${scope}.data`, {
+                selector: 'input',
+                exact: false,
+            }),
+            {
+                target: { files: [new File(['wrong'], 'wrong.csv')] },
+            }
+        );
+        const check = screen.getByRole('button', {
+            name: 'import_validation.check_file',
+        });
+        await screen.findByText(`import_validation.${code}`);
+        expect(check).toBeDisabled();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(fetch.mock.calls[0][0]).toMatch(/\/speakers$/);
+        expect(
+            screen.queryByText('import_validation.speakers_unavailable')
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('button', { name: 'import' })
+        ).not.toBeInTheDocument();
+        fetch.mockResolvedValueOnce({
+            status: 200,
+            json: async () => ({ speakers: [] }),
+        });
+        fireEvent.change(
+            screen.getByLabelText(`activerecord.attributes.${scope}.data`, {
+                selector: 'input',
+                exact: false,
+            }),
+            { target: { files: [new File(['correct'], 'correct.csv')] } }
+        );
+        await waitFor(() => expect(check).toBeEnabled());
+        expect(
+            screen.queryByText(`import_validation.${code}`)
+        ).not.toBeInTheDocument();
+    }
+);

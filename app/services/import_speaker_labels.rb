@@ -11,14 +11,15 @@ class ImportSpeakerLabels
 
   # Extracts unique, nonblank labels while preserving the values used by the importer.
   # @return [Array<String>] Speaker labels, or no labels for unstructured formats
-  # @raise [Timecode::ImportFormatError, CSV::MalformedCSVError] If the table cannot be read
+  # @raise [Timecode::ImportFormatError, CSV::MalformedCSVError] If the table is unreadable or targets the other importer
   def call
     path = @options.fetch(:file_path).to_s
     labels = if @edit_table
                EditTableImport.new(@options[:interview], path, @options[:locale]).sheet.pluck(:speaker_designation)
              elsif TranscriptSpreadsheetImport::EXTENSIONS.include?(File.extname(path).delete_prefix('.'))
                workbook = ImportTableReader.open(
-                 path, headers: TranscriptSpreadsheetImport::HEADERS, labels: TranscriptSpreadsheetImport::HEADER_LABELS
+                 path, headers: TranscriptSpreadsheetImport::HEADERS, labels: TranscriptSpreadsheetImport::HEADER_LABELS,
+                       expected_format: :transcript
                )
                workbook.sheets.flat_map do |name|
                  ImportValidation.parse_table(

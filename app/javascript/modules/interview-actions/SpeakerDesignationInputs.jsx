@@ -81,10 +81,20 @@ export default function SpeakerDesignationInputs({
 
     return (
         <div
+            role="group"
+            aria-labelledby={`${attribute}-speaker-mapping-heading`}
+            aria-describedby={`${attribute}-speaker-mapping-help`}
             className="speaker-designation-input"
             data-testid={`${attribute}-speaker-designation-input`}
         >
-            <h4>{t('speaker_designations')}</h4>
+            <h4 id={`${attribute}-speaker-mapping-heading`}>
+                {t('speaker_designations')}
+            </h4>
+            <p id={`${attribute}-speaker-mapping-help`}>
+                {t('import_validation.speaker_mapping_help', {
+                    choose: t('choose'),
+                })}
+            </p>
             {contributions.map((contribution) => {
                 const contributor = people[contribution.person_id];
                 const label = contributor?.display_name;

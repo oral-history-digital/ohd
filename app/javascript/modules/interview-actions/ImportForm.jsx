@@ -8,7 +8,7 @@ import PropTypes from 'prop-types';
 
 import ImportValidationFeedback from './ImportValidationFeedback';
 import SpeakerDesignationInputs from './SpeakerDesignationInputs';
-import { useImportSpeakers, useImportValidation } from './hooks';
+import { useImportFileInspection, useImportValidation } from './hooks';
 
 /**
  * Checks an upload first, then queues it on a separate confirmed submission.
@@ -34,7 +34,7 @@ export default function ImportForm({
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState(false);
     const [file, setFile] = useState(null);
-    const speakers = useImportSpeakers(
+    const inspection = useImportFileInspection(
         pathBase,
         resource,
         scope,
@@ -54,7 +54,12 @@ export default function ImportForm({
      * @returns {Promise<void>} Resolves when the check finishes or the import is queued.
      */
     async function handleSubmit(params) {
-        if (submitting || validation.status === 'checking') return;
+        if (
+            submitting ||
+            validation.status === 'checking' ||
+            inspection.issues.length
+        )
+            return;
         setSubmitError(false);
         if (validation.status !== 'valid') {
             if (!(await validation.check(params[scope]))) {
@@ -114,8 +119,9 @@ export default function ImportForm({
                 fetching={
                     submitting ||
                     validation.status === 'checking' ||
-                    speakers.isLoading
+                    inspection.isLoading
                 }
+                hasValidationErrors={inspection.issues.length > 0}
                 onCancel={onCancel}
                 onSubmit={handleSubmit}
                 submitText={
@@ -129,16 +135,20 @@ export default function ImportForm({
                         ? {
                               ...element,
                               component: SpeakerDesignationInputs,
-                              speakerOptions: speakers.options,
-                              speakerOptionsLoading: speakers.isLoading,
+                              speakerOptions: inspection.speakers,
+                              speakerOptionsLoading: inspection.isLoading,
                               labelPosition: 'beside',
                           }
                         : element
                 )}
                 labelPosition={labelPosition}
             >
-                <ImportValidationFeedback {...validation} />
-                {speakers.error && (
+                <ImportValidationFeedback
+                    {...(inspection.issues.length
+                        ? { status: 'invalid', issues: inspection.issues }
+                        : validation)}
+                />
+                {inspection.error && (
                     <InlineNotification
                         variant="warning"
                         title={t('import_validation.speakers_unavailable')}

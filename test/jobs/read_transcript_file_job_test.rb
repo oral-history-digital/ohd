@@ -34,6 +34,67 @@ class ReadTranscriptFileJobTest < ActiveSupport::TestCase
     assert_equal original_segments, @tape.segments.pluck(:id, :timecode)
   end
 
+  test 'spreadsheet and subtitle imports map upload labels without changing saved designations' do
+    contribution = @interview.contributions.first
+    contribution.update!(speaker_designation: 'FT')
+    @tape.duration = 60
+    @tape.save!
+    uploads = {
+      '.csv' => "TIMECODE\tSPEAKER\tTRANSCRIPT\n00:00:01.000\tspeaker_00\tText\n",
+      '.vtt' => "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v speaker_00> Text\n"
+    }
+    uploads.each do |extension, content|
+      with_upload(content, extension) do |path|
+        ReadTranscriptFileJob.new.perform(
+          interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true,
+          contributions_attributes: { '0' => { id: contribution.id, speaker_designation: 'speaker_00' } }
+        )
+      end
+      assert_equal contribution.person_id, @tape.segments.reload.sole.speaker_id
+      assert_equal 'FT', contribution.reload.speaker_designation
+      assert_equal 'FT', @interview.contributions.find(contribution.id).speaker_designation
+    end
+  end
+
+  test 'speaker-only spreadsheet import preserves the saved designation and text' do
+    contribution = @interview.contributions.first
+    contribution.update!(speaker_designation: 'FT')
+    segment = @tape.segments.first
+    original_text = segment.text('eng')
+    with_spreadsheet("#{segment.timecode}\tspeaker_00\tReplacement text\n") do |path|
+      ReadTranscriptFileJob.new.perform(
+        interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, update_only_speakers: true,
+        contributions_attributes: { '0' => { id: contribution.id, speaker_designation: 'speaker_00' } }
+      )
+    end
+    assert_equal contribution.person_id, segment.reload.speaker_id
+    assert_equal original_text, segment.text('eng')
+    assert_equal 'FT', contribution.reload.speaker_designation
+  end
+
+  test 'ODT import uses temporary labels to split speakers without changing saved designations' do
+    first, second = @interview.contributions.order(:id).to_a
+    first.update!(speaker_designation: 'FT')
+    second.update!(speaker_designation: 'OTHER')
+    Yomu.stub(:read, 'speaker_00 First turn speaker_01 Second turn') do
+      with_upload('ODT contents are read by Yomu', '.odt') do |path|
+        ReadTranscriptFileJob.new.perform(
+          interview: @interview, tape_id: @tape.id, locale: 'eng', file_path: path, delete_existing: true,
+          tape_durations: '00:01:00', time_shifts: '00:00:00',
+          contributions_attributes: {
+            '0' => { id: first.id, speaker_designation: 'speaker_00' },
+            '1' => { id: second.id, speaker_designation: 'speaker_01' }
+          }
+        )
+      end
+    end
+    segments = @tape.segments.reload.order(:timecode)
+    assert_equal [first.person_id, second.person_id], segments.pluck(:speaker_id)
+    assert_equal ['First turn', 'Second turn'], segments.map { |segment| segment.text('eng').strip }
+    assert_equal 'FT', first.reload.speaker_designation
+    assert_equal 'OTHER', second.reload.speaker_designation
+  end
+
   test 'imports comma and semicolon CSV using the same delimiter as speaker discovery' do
     @tape.duration = 60
     @tape.save!
