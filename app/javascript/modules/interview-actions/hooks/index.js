@@ -1,2 +1,2 @@
 export * from './useImportValidation';
-export * from './useImportSpeakers';
+export * from './useImportFileInspection';

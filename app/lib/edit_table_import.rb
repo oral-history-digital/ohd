@@ -31,7 +31,7 @@ class EditTableImport
 
   # Reads translated edit-table headers, preserving tab and semicolon precedence before comma detection.
   # @return [Array<Hash>] Rows mapped to the interview's translated column headings
-  # @raise [Timecode::ImportFormatError] If headers are missing or ambiguous, or the CSV delimiter is invalid
+  # @raise [Timecode::ImportFormatError] If this is a transcript file, headers are invalid, or the CSV delimiter is invalid
   def parse_sheet
     labels = interview.edit_table_headers(locale)
     headers = translated_header_patterns(labels)
@@ -39,7 +39,8 @@ class EditTableImport
       file_path,
       headers: headers,
       labels: labels,
-      preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep), ';']
+      preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep), ';'],
+      expected_format: :edit_table
     )
     source = csv.sheet('default')
     rows = ImportValidation.parse_table(source, headers: headers, labels: labels)
@@ -59,29 +60,37 @@ class EditTableImport
   # @param labels [Hash{Symbol => String}] Current UI labels for fallback matching and diagnostics
   # @return [Hash{Symbol => Regexp}] Exact translated alternatives for each required column
   def translated_header_patterns(labels)
+    @translated_header_labels = self.class.header_labels
+    self.class.header_patterns(labels, original_locale: original_locale, translations: @translated_header_labels)
+  end
+
+  # Loads translated column labels used by edit-table parsing and format detection.
+  # @return [Hash{String => Array<String>}] Nonblank labels in every stored language
+  def self.header_labels
     prefix = 'edit_column_header.'
-    # Load all stored header languages together, so matching does not depend on the UI locale.
-    values = TranslationValue.where(TranslationValue.arel_table[:key].matches("#{prefix}%")).includes(:translations)
-    # Build a lookup such as 'tape_number' => ['Tape', 'Band'], excluding blank translations.
-    # The unassigned-language check also uses this lookup to recognize translated column labels.
-    @translated_header_labels = values.to_h do |value|
-      [value.key.delete_prefix(prefix),
-       value.translations.filter_map { |translation| translation.value.presence }]
+    TranslationValue.where(TranslationValue.arel_table[:key].matches("#{prefix}%")).includes(:translations).to_h do |value|
+      [value.key.delete_prefix(prefix), value.translations.filter_map { |translation| translation.value.presence }]
     end
+  end
+
+  # Builds exact heading patterns from the edit-table definitions.
+  # @param labels [Hash{Symbol => String, nil}] Required columns and optional current-locale labels
+  # @param original_locale [String, nil] Original transcript language; nil accepts any transcript language
+  # @param translations [Hash{String => Array<String>}] Stored translated column labels
+  # @param ignore_case [Boolean] Whether format detection should ignore heading case
+  # @return [Hash{Symbol => Regexp}] Accepted headings, preserving content-language suffixes
+  def self.header_patterns(labels, original_locale: nil, translations: header_labels, ignore_case: false)
     labels.to_h do |column, label|
-      # Split translation_eng into the label key 'translation' and content language 'eng'.
-      # Fields without a language suffix, such as tape_number, keep their complete key.
       field = column.to_s.sub(/_(?:[a-z]{3}(?:-[a-z]{3})?)\z/, '')
       language = column.to_s.delete_prefix(field).delete_prefix('_')
-      headings = @translated_header_labels.fetch(field, []).map do |text|
-        # Transcript labels contain this placeholder; other content labels get their suffix below.
-        # This produces headings such as 'Transcript (ger)' and 'Übersetzung (eng)'.
-        text = text.gsub('%{original_locale}', original_locale) # rubocop:disable Style/FormatStringToken
+      headings = translations.fetch(field, []).map do |text|
         language.empty? ? text : "#{text} (#{language})"
       end
-      # Keep the current UI label as a fallback and escape all alternatives as literal text.
-      # Match the entire heading, so a column ending in (ger) cannot match a field for (eng).
-      patterns = [label, *headings].uniq.map { |heading| /\A#{Regexp.escape(heading)}\z/ }
+      patterns = [label, *headings].compact.uniq.map do |heading|
+        replacement = original_locale ? Regexp.escape(original_locale) : '[a-z]{3}(?:-[a-z]{3})?'
+        pattern = Regexp.escape(heading).gsub(Regexp.escape('%{original_locale}'), replacement)
+        Regexp.new("\\A#{pattern}\\z", ignore_case ? Regexp::IGNORECASE : 0)
+      end
       [column, Regexp.union(patterns)]
     end
   end

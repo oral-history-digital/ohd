@@ -83,6 +83,17 @@ Transcript CSV and edit-table exports fall back to the segment's legacy speaker
 label when no person-based designation is available. Exporting a legacy label
 does not assign that segment to a person.
 
+## Wrong import type
+
+The file check recognizes edit-table headings in a transcript upload and transcript
+headings in an edit-table upload. It directs you to the matching importer before
+checking timestamps or reporting missing edit-table columns. Edit-table detection
+uses translated tape, timecode, speaker, and transcript headings together; extra
+columns in an otherwise valid transcript do not by themselves identify an edit table.
+The form shows a recognizable wrong-file error as soon as the file is selected,
+without requiring a click on the check button. Select the correct file to clear
+this error and enable checking again. These checks also protect queued imports.
+
 ## Duration errors and plausibility warnings
 
 Transcript spreadsheet and subtitle imports reject saved segment durations above

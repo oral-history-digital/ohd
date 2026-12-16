@@ -220,7 +220,7 @@ class EditTablesControllerTest < ActionController::TestCase
     end
   end
 
-  test 'pre-check requires authentication and reports malformed table headings' do
+  test 'pre-check requires authentication and identifies transcript files' do
     with_validation_table('00:00:01.000') do |parameters, project|
       sign_out User.find_by!(email: 'alice@example.com')
       assert_read_only_validation(parameters, project)
@@ -231,8 +231,7 @@ class EditTablesControllerTest < ActionController::TestCase
       assert_read_only_validation(parameters, project)
       assert_response :unprocessable_entity
       issues = JSON.parse(response.body).fetch('issues')
-      assert issues.all? { |issue| issue['code'] == 'file.missing_header' }
-      assert_includes issues.map { |issue| issue['params']['column'] }, project.interviews.first.edit_table_headers(:en)[:tape_number]
+      assert_equal ['file.transcript_in_edit_table'], issues.pluck('code')
     end
   end
 
@@ -250,6 +249,21 @@ class EditTablesControllerTest < ActionController::TestCase
         assert_raises(ActiveRecord::RecordNotFound) { post :validate, params: parameters }
       end
       assert_equal files, Dir.glob(Rails.root.join('tmp/edit-table-*'))
+    end
+  end
+
+  test 'transcript uploads return a wrong-file issue during discovery and pre-check without writes' do
+    with_validation_table('00:00:01.000') do |parameters, project|
+      Tempfile.create(['wrong-import', '.csv']) do |file|
+        file.write("Timecode;Speaker;Transcript\n00:00:01.000;INT;Text\n")
+        file.flush
+        parameters[:edit_table][:data] = Rack::Test::UploadedFile.new(file.path, 'text/csv')
+        [:speakers, :validate].each do |action|
+          assert_read_only_validation(parameters, project, action: action)
+          assert_response :unprocessable_entity
+          assert_equal ['file.transcript_in_edit_table'], JSON.parse(response.body)['issues'].pluck('code')
+        end
+      end
     end
   end
 

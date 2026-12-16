@@ -7,6 +7,23 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     @interview = DataHelper.interview_with_everything(@project, 1, true)
   end
 
+  test 'transcript pre-check and actual import reject an exported edit table without replacing segments' do
+    tape = @interview.tapes.first
+    original = @interview.segments.pluck(:id, :timecode)
+    [:de, :en, :ru].each do |locale|
+      ["\t", ';', ','].each do |delimiter|
+        with_table(['00:45:00.000', '00:00:01.000'], tape_numbers: [1, 2], header_locale: locale, delimiter: delimiter) do |path|
+          importer = TranscriptSpreadsheetImport.new(tape, @interview.alpha3, delete_existing: true)
+          [:validate!, :call].each do |method|
+            error = assert_raises(Timecode::ImportFormatError) { importer.public_send(method, path) }
+            assert_equal ['file.edit_table_in_transcript'], error.issues.pluck(:code)
+          end
+          assert_equal original, @interview.segments.pluck(:id, :timecode)
+        end
+      end
+    end
+  end
+
   test 'validation preserves tapes and uses proposed speaker designations without saving' do
     original = @interview.tapes.pluck(:id)
     contribution = @interview.contributions.first

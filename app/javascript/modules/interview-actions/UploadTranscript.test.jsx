@@ -24,11 +24,12 @@ jest.mock('modules/i18n', () => ({
     useI18n: () => ({ locale: 'de', t: (key) => key }),
 }));
 jest.mock('modules/person', () => ({ usePeople: () => ({ data: {} }) }));
-jest.mock('./hooks/useImportSpeakers', () => ({
-    useImportSpeakers: () => ({
-        options: null,
+jest.mock('./hooks/useImportFileInspection', () => ({
+    useImportFileInspection: () => ({
+        speakers: null,
         isLoading: false,
         error: false,
+        issues: [],
     }),
 }));
 
