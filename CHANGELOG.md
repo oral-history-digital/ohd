@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.2] - 2026-12-16
+
+### Fixed
+
+- fix: import contributors ([#203](https://github.com/oral-history-digital/ohd/pull/203))
+
+### Changed
+
+- #726 metadata im-/export ([#198](https://github.com/oral-history-digital/ohd/pull/198))
+- chore(segments): add duplicate segment timestamp audit task with CSV export ([7f955794a](https://github.com/oral-history-digital/ohd/commit/7f955794ad2ab2790e55c8e775493a245ae5a822))
+
 ## [2.14.1] - 2026-12-14
 
 ### Fixed
@@ -968,6 +979,7 @@ Initial numbered public release of Oral History.Digital. The project has been de
 - Capistrano deploy recipes for staging and production; feature-branch staging deploys supported
 - Test suite and CI-ready structure (Rails tests, Jest for frontend)
 
+[2.14.2]: https://github.com/oral-history-digital/ohd/compare/v2.14.1...v2.14.2
 [2.14.1]: https://github.com/oral-history-digital/ohd/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/oral-history-digital/ohd/compare/v2.13.3...v2.14.0
 [2.13.3]: https://github.com/oral-history-digital/ohd/compare/v2.13.2...v2.13.3
