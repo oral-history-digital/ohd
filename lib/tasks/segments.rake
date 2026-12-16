@@ -1,4 +1,53 @@
 namespace :segments do
+  desc 'Report duplicate segment timestamps without changing data (CSV_PATH=path for CSV export)'
+  task audit_duplicates: :environment do
+    require 'csv'
+    # Group segments directly: translation joins would inflate counts and inner joins would hide orphaned rows.
+    duplicates = Segment.group(:interview_id, :tape_id, :timecode).having('COUNT(*) > 1').count
+    interviews = Interview.where(id: duplicates.keys.map(&:first).compact.uniq).includes(:project).index_by(&:id)
+    summaries = Hash.new do |hash, id|
+      hash[id] = { duplicate_groups: 0, affected_segments: 0, excess_segments: 0 }
+    end
+    duplicates.each do |(interview_id, _tape_id, _timecode), count|
+      totals = summaries[interview_id]
+      totals[:duplicate_groups] += 1
+      totals[:affected_segments] += count
+      totals[:excess_segments] += count - 1
+    end
+
+    affected = duplicates.values.sum
+    puts "Duplicate groups: #{duplicates.size}; affected segments: #{affected}; " \
+         "excess segments: #{affected - duplicates.size}"
+    puts 'Grouped by interview_id, tape_id, and stored timecode, regardless of speaker. Null values are included.'
+    summaries.sort_by { |_id, totals| -totals[:excess_segments] }.each do |interview_id, totals|
+      interview = interviews[interview_id]
+      puts "interview_id=#{interview_id.inspect} archive_id=#{interview&.archive_id.inspect} " \
+           "project=#{interview&.project&.shortname.inspect} duplicate_groups=#{totals[:duplicate_groups]} " \
+           "affected_segments=#{totals[:affected_segments]} excess_segments=#{totals[:excess_segments]}"
+    end
+    puts 'Affected counts include all segments in duplicate groups; excess counts are those beyond one per group.'
+    puts 'Export all groups with CSV_PATH=tmp/segment_duplicates.csv bundle exec rails segments:audit_duplicates'
+
+    if ENV['CSV_PATH'].present?
+      tape_numbers = Tape.where(id: duplicates.keys.map { |key| key[1] }.compact.uniq).pluck(:id, :number).to_h
+      CSV.open(ENV['CSV_PATH'], 'w', encoding: 'UTF-8') do |csv|
+        csv << %w[interview_id archive_id project_id project_shortname tape_id tape_number timecode
+                  segment_count excess_segments interview_url]
+        duplicates.each do |(interview_id, tape_id, timecode), count|
+          interview = interviews[interview_id]
+          project = interview&.project
+          url = if project
+                  "#{project.domain_with_optional_identifier}/#{project.default_locale}/interviews/" \
+                    "#{interview.archive_id}"
+                end
+          csv << [interview_id, interview&.archive_id, interview&.project_id, project&.shortname,
+                  tape_id, tape_numbers[tape_id], timecode, count, count - 1, url]
+        end
+      end
+      puts "CSV written to #{ENV['CSV_PATH']}"
+    end
+  end
+
   desc 'Report nonstandard segment timecodes without changing data (CSV_PATH=path for CSV export)'
   task audit_timecodes: :environment do
     require 'csv'

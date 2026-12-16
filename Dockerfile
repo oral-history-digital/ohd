@@ -5,9 +5,13 @@
 # =============================================================================
 # System dependencies, Node.js, Yarn, and JAVA_HOME are all provided by the
 # shared base image. See Dockerfile.base and .github/workflows/publish-base-image.yml.
-FROM ghcr.io/oral-history-digital/ohd-base:latest AS base
+# BASE_IMAGE can be overridden per build (e.g. to pin a tag) without editing this file.
+ARG BASE_IMAGE=ghcr.io/oral-history-digital/ohd-base:latest
+FROM ${BASE_IMAGE} AS base
 
-# Create app user (non-root for security; production-only concern)
+# Create app user (non-root for security; production-only concern).
+# UID/GID 1000 must match CONTAINER_UIDS in bin/server/layout.rb ("/app"): the host
+# directories for /app volumes are chowned to it on every server.
 RUN groupadd --gid 1000 appuser \
   && useradd --uid 1000 --gid appuser --shell /bin/bash --create-home appuser
 
@@ -26,9 +30,20 @@ RUN gem install bundler:2.5.14
 COPY Gemfile Gemfile.lock ./
 COPY package.json yarn.lock ./
 
-# Configure bundler for production (no development/test gems)
-# Note: Not using --deployment flag to allow platform flexibility in Docker
-RUN bundle config set --local without 'development:test' \
+# Default environment
+ENV RAILS_ENV=production \
+    RACK_ENV=production \
+    NODE_ENV=production \
+    RAILS_SERVE_STATIC_FILES=false \
+    RAILS_LOG_TO_STDOUT=true \
+    PORT=3000 \
+    BUNDLE_PATH=/usr/local/bundle \
+    BUNDLE_APP_CONFIG=/usr/local/bundle \
+    BUNDLE_WITHOUT=development:test \
+    BUNDLE_DEPLOYMENT=1
+RUN bundle config set --local path '/usr/local/bundle' \
+  && bundle config set --local without 'development:test' \
+  && bundle config set --local deployment 'true' \
   && bundle config set --local jobs $(nproc) \
   && bundle config set --local retry 3
 
@@ -46,16 +61,14 @@ FROM builder AS assets
 # Copy application code
 COPY . .
 
-# Create dummy secrets for asset precompilation
-# (Real secrets will be mounted at runtime)
+# Create dummy values for asset precompilation. Runtime secrets come from env.
 RUN bundle exec rails secret > /tmp/secret.txt \
   && export SECRET_KEY_BASE=$(cat /tmp/secret.txt) \
   && ruby -ropenssl -e 'File.write("/tmp/oidc_signing_key.pem", OpenSSL::PKey::RSA.new(2048).to_pem)' \
   && mkdir -p config \
   && echo "production:\n  secret_key_base: $(cat /tmp/secret.txt)" > config/secrets.yml \
-  && echo "00000000000000000000000000000000" > config/master.key \
   && echo "production:\n  adapter: mysql2\n  pool: 5\n  timeout: 5000\n  database: dummy\n  username: root\n  password: ''\n  host: localhost" > config/database.yml \
-  && rm -f config/credentials.yml.enc
+  && test ! -e config/credentials.yml.enc
 
 # Precompile assets (without database connection or credentials)
 RUN RAILS_ENV=production \
@@ -74,9 +87,8 @@ RUN RAILS_ENV=production \
 # =============================================================================
 FROM base AS runtime
 
-# Copy bundler from builder with appuser ownership so runtime bundle install
-# works when /usr/local/bundle is mounted as a named volume in local dev.
-COPY --from=builder --chown=appuser:appuser /usr/local/bundle /usr/local/bundle
+# Copy gems exactly as built (keep root ownership/metadata stable)
+COPY --from=builder /usr/local/bundle /usr/local/bundle
 
 # Copy application
 COPY --chown=appuser:appuser . /app
@@ -85,7 +97,7 @@ COPY --chown=appuser:appuser . /app
 COPY --from=assets --chown=appuser:appuser /app/node_modules /app/node_modules
 COPY --from=assets --chown=appuser:appuser /app/public/packs /app/public/packs
 
-# Create directories for runtime data
+# Create directories for runtime data (do not recursively chown /usr/local/bundle)
 RUN mkdir -p \
     tmp/cache \
     tmp/pids \
@@ -93,9 +105,7 @@ RUN mkdir -p \
     tmp/files \
     log \
     storage \
-    /usr/local/bundle \
   && chown -R appuser:appuser \
-    /usr/local/bundle \
     tmp \
     log \
     storage
@@ -107,16 +117,8 @@ USER appuser
 EXPOSE 3000
 
 # Health check endpoint
-HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:3000/health || exit 1
-
-# Default environment
-ENV RAILS_ENV=production \
-    RACK_ENV=production \
-    NODE_ENV=production \
-    RAILS_SERVE_STATIC_FILES=false \
-    RAILS_LOG_TO_STDOUT=true \
-    PORT=3000
+#HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
+  #CMD curl -f http://localhost:3000/health || exit 1
 
 # Default command (can be overridden in docker-compose or Capistrano)
 CMD ["bundle", "exec", "puma", "-C", "config/puma.rb"]

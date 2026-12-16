@@ -25,6 +25,7 @@ coverage
 spec/examples.txt
 # Secrets — never bake into image layers
 config/master.key
+# Legacy Capistrano links this file from shared/config. Kamal uses environment secrets.
 config/credentials.yml.enc
 
 # Keep devcontainer files for now since we need them

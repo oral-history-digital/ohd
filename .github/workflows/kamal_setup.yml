@@ -1,0 +1,79 @@
+name: setup instance with kamal
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Setup target"
+        type: choice
+        required: true
+        options:
+          - avd-staging
+          - avd-production
+      confirm:
+        description: "Type 'SETUP' to confirm host bootstrap"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: setup-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: Setup ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+
+    steps:
+      - name: Guardrail confirmation
+        run: |
+          [ "${{ inputs.confirm }}" = "SETUP" ] || { echo "Confirmation failed"; exit 1; }
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Setup
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_SSH_USER: ${{ vars.DEPLOY_SSH_USER }}
+          DEPLOY_STORAGE_DIR: ${{ vars.DEPLOY_STORAGE_DIR }}
+          DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+          OHD_DOMAIN: ${{ vars.OHD_DOMAIN }}
+          OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
+          DEPLOY_ARCH: ${{ vars.DEPLOY_ARCH || 'amd64' }}
+          MYSQL_DATABASE: ${{ vars.MYSQL_DATABASE }}
+          MYSQL_USER: ${{ vars.MYSQL_USER }}
+          DATACITE_PREFIX: ${{ vars.DATACITE_PREFIX }}
+          DATACITE_CLIENT_ID: ${{ vars.DATACITE_CLIENT_ID }}
+          DATACITE_URL: ${{ vars.DATACITE_URL }}
+          OHD_EXTRA_HOSTS: ${{ vars.OHD_EXTRA_HOSTS || vars.DEPLOY_DOMAIN }}
+          DEVISE_MAILER_SENDER: ${{ vars.DEVISE_MAILER_SENDER }}
+          UMBRELLA_PROJECT_SHORTNAME: ${{ vars.UMBRELLA_PROJECT_SHORTNAME }}
+          RAILS_MAX_THREADS: ${{ vars.RAILS_MAX_THREADS }}
+          SOLR_LOG_LEVEL: ${{ vars.SOLR_LOG_LEVEL }}
+          SOLR_AUTO_COMMIT_AFTER_REQUEST: ${{ vars.SOLR_AUTO_COMMIT_AFTER_REQUEST }}
+          SOLR_AUTO_COMMIT_AFTER_DELETE_REQUEST: ${{ vars.SOLR_AUTO_COMMIT_AFTER_DELETE_REQUEST }}
+          SENTRY_DISABLED: ${{ vars.SENTRY_DISABLED }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          DATACITE_PASSWORD: ${{ secrets.DATACITE_PASSWORD }}
+          MARIADB_ROOT_PASSWORD: ${{ secrets.MARIADB_ROOT_PASSWORD }}
+          SECRET_KEY_BASE: ${{ secrets.SECRET_KEY_BASE }}
+          OIDC_SIGNING_KEY: ${{ secrets.OIDC_SIGNING_KEY }}
+          ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${{ secrets.ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY }}
+          ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${{ secrets.ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY }}
+          ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${{ secrets.ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+        run: |
+          bin/kamal setup -d "${{ inputs.target }}"

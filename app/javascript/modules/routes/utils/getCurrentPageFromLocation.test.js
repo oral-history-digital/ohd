@@ -92,6 +92,18 @@ describe('getCurrentPageFromLocation', () => {
         expect(result.isKnown).toBe(true);
     });
 
+    it('classifies every static text page code, including accessibility', () => {
+        ['conditions', 'accessibility'].forEach((code) => {
+            const result = getCurrentPageFromLocation(
+                buildLocation(`/de/${code}`)
+            );
+
+            expect(result.pageType).toBe('static_text_page');
+            expect(result.params.staticPageCode).toBe(code);
+            expect(result.isKnown).toBe(true);
+        });
+    });
+
     it('classifies project admin pages', () => {
         const result = getCurrentPageFromLocation(
             buildLocation('/mog/de/project/edit-config')

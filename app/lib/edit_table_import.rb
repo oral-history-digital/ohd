@@ -1,39 +1,157 @@
+# frozen_string_literal: true
+
+# Validates edit-table CSV rows and imports transcript data or references in one transaction.
 class EditTableImport
+  # @return [Array<Hash>] Register links omitted by the latest validation or successful import
+  attr_reader :warnings
+
+  # @return [Array<Hash>] Non-blocking warnings for ignored translation columns
+  attr_reader :translation_column_warnings
 
   attr_accessor :file_path, :sheet, :interview, :contributions,
-    :original_locale, :only_references, :locale
+                :original_locale, :only_references, :locale
 
-  def initialize(interview, file_path, locale, only_references=false)
+  # @param interview [Interview] Authorized destination interview
+  # @param file_path [String] Uploaded CSV path
+  # @param locale [String] Header language
+  # @param only_references [Boolean] Whether to update existing segment references
+  # @param options [Hash] Contribution updates and optional skipping of invalid register links
+  def initialize(interview, file_path, locale, only_references = false, **options)
     @interview = interview
     @contributions = @interview.contributions_hash
     @original_locale = @interview.alpha3
     @file_path = file_path
     @locale = locale
     @only_references = only_references
+    @options = options
+    @skip_invalid_register_links = ActiveModel::Type::Boolean.new.cast(options[:skip_invalid_register_links])
+    @warnings = []
     @sheet = parse_sheet
   end
 
+  # Reads translated edit-table headers, preserving tab and semicolon precedence before comma detection.
+  # @return [Array<Hash>] Rows mapped to the interview's translated column headings
+  # @raise [Timecode::ImportFormatError] If headers are missing or ambiguous, or the CSV delimiter is invalid
   def parse_sheet
-    csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS })
-    if csv.first.length == 1
-      csv = Roo::Spreadsheet.open(file_path, { csv_options: CSV_OPTIONS.merge(col_sep: ";") })
+    labels = interview.edit_table_headers(locale)
+    headers = translated_header_patterns(labels)
+    csv = ImportTableReader.open(
+      file_path,
+      headers: headers,
+      labels: labels,
+      preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep), ';']
+    )
+    source = csv.sheet('default')
+    rows = ImportValidation.parse_table(source, headers: headers, labels: labels)
+    source_headers = source.row(source.header_line)
+    duplicates = headers.filter_map do |column, pattern|
+      next unless source_headers.grep(pattern).many?
+
+      ImportValidation.issue('file.ambiguous_header', params: { column: labels.fetch(column) })
     end
+    raise Timecode::ImportFormatError, duplicates if duplicates.any?
 
-    sheet = csv.sheet('default').parse(interview.edit_table_headers(locale))
+    @translation_column_warnings = unassigned_translation_warnings(source_headers)
+    rows
+  end
 
-    unless only_references
-      interview.tapes.destroy_all
-      interview.find_or_create_tapes(csv.cell(csv.last_row, 1).to_i)
+  # Accepts database-translated headings in any language, preserving content-language suffixes.
+  # @param labels [Hash{Symbol => String}] Current UI labels for fallback matching and diagnostics
+  # @return [Hash{Symbol => Regexp}] Exact translated alternatives for each required column
+  def translated_header_patterns(labels)
+    prefix = 'edit_column_header.'
+    # Load all stored header languages together, so matching does not depend on the UI locale.
+    values = TranslationValue.where(TranslationValue.arel_table[:key].matches("#{prefix}%")).includes(:translations)
+    # Build a lookup such as 'tape_number' => ['Tape', 'Band'], excluding blank translations.
+    # The unassigned-language check also uses this lookup to recognize translated column labels.
+    @translated_header_labels = values.to_h do |value|
+      [value.key.delete_prefix(prefix),
+       value.translations.filter_map { |translation| translation.value.presence }]
     end
+    labels.to_h do |column, label|
+      # Split translation_eng into the label key 'translation' and content language 'eng'.
+      # Fields without a language suffix, such as tape_number, keep their complete key.
+      field = column.to_s.sub(/_(?:[a-z]{3}(?:-[a-z]{3})?)\z/, '')
+      language = column.to_s.delete_prefix(field).delete_prefix('_')
+      headings = @translated_header_labels.fetch(field, []).map do |text|
+        # Transcript labels contain this placeholder; other content labels get their suffix below.
+        # This produces headings such as 'Transcript (ger)' and 'Übersetzung (eng)'.
+        text = text.gsub('%{original_locale}', original_locale) # rubocop:disable Style/FormatStringToken
+        language.empty? ? text : "#{text} (#{language})"
+      end
+      # Keep the current UI label as a fallback and escape all alternatives as literal text.
+      # Match the entire heading, so a column ending in (ger) cannot match a field for (eng).
+      patterns = [label, *headings].uniq.map { |heading| /\A#{Regexp.escape(heading)}\z/ }
+      [column, Regexp.union(patterns)]
+    end
+  end
 
+  # Reports translation columns that cannot be imported without a translation-language assignment.
+  # References-only imports do not read translation text and need no such warning.
+  # @param headers [Array<Object>] Source header cells, including otherwise ignored extra columns
+  # @return [Array<Hash>] One advisory warning per unassigned translation language
+  def unassigned_translation_warnings(headers)
+    return [] if only_references
+
+    label = TranslationValue.for('edit_column_header.translation', locale)
+
+    # Parse the label and language with a fixed pattern; compare translated labels as plain strings.
+    labels = [label, *@translated_header_labels.fetch('translation', [])].uniq
+    pattern = /\A(.+?)\s*\(\s*([a-z]{3}(?:-[a-z]{3})?)\s*\)\z/i
+
+    languages = headers.filter_map do |header|
+      match = header.to_s.strip.match(pattern)
+      next unless match && labels.any? { |candidate| candidate.casecmp?(match[1]) }
+
+      match[2].downcase
+    end.uniq
+    (languages - interview.translation_alpha3s).map do |language|
+      ImportValidation.issue(
+        'translation.unassigned_language', params: { language: language, column: "#{label} (#{language})" }
+      )
+    end
+  end
+
+  # Validates every row before applying the table in one transaction.
+  # @return [void]
+  # @raise [Timecode::ImportFormatError] If timestamps or target segments are invalid
+  def process
+    # Combine indexing requests and enqueue them only after the import commits.
+    RefreshSearchIndexJob.batch do
+      interview.with_lock(requires_new: true) do
+        validate!
+        (@options[:contributions_attributes] || {}).each_value do |attributes|
+          interview.contributions.find(attributes[:id]).update!(speaker_designation: attributes[:speaker_designation])
+        end
+        unless only_references
+          interview.tapes.each(&:destroy!)
+          interview.find_or_create_tapes(sheet.map { |row| row[:tape_number].to_i }.max)
+        end
+        import_rows
+        interview.touch
+      end
+    end
+  end
+
+  # Checks timestamps, project-owned register links, and references-only targets without writing.
+  #
+  # @return [Array<Hash>] Validated table rows
+  # @raise [Timecode::ImportFormatError] If timestamps, register links, or targets are invalid
+  def validate!
+    @warnings = []
+    self.sheet = parse_sheet
+    proposed = TranscriptImportContributions.resolve(interview, @options[:contributions_attributes])
+    self.contributions = proposed.each_with_object({}) do |contribution, result|
+      result[contribution.person_id] = contribution.speaker_designation if contribution.speaker_designation
+    end
+    validate_rows!
     sheet
   end
 
-  def process
-    sheet.each_with_index do |row, index|
-      unless row[:timecode] =~ /^\d{2}:\d{2}:\d{2}.\d{3}$/
-        raise "Timecode has to be in the format HH:MM:SS.mmm, but '#{row[:timecode]}' in line #{index+2} is not. Please correct the timecode and try again."
-      end
+  # Writes prevalidated rows and raises on failed writes.
+  # @return [void]
+  def import_rows
+    sheet.each do |row|
       unless only_references
         speaker_id = contributions.key(row[:speaker_designation])
 
@@ -62,12 +180,12 @@ class EditTableImport
           translations_attributes: translations_attributes
         )
         segment.update_has_heading
+        segment.save!
         create_annotations(row, interview, segment)
       else
-        segment = interview.tapes.where(number: row[:tape_number]).first.
-          segments.where(timecode: row[:timecode]).first
+        segment = row[:segment]
         interview.project.available_locales.map{|l| ISO_639.find(l).alpha3}.each do |locale|
-          segment.update(
+          segment.update!(
             mainheading: row["mainheading_#{locale}".to_sym],
             subheading: row["subheading_#{locale}".to_sym],
             locale: locale,
@@ -79,24 +197,107 @@ class EditTableImport
     end
   end
 
-  def create_references(row, interview, ref_object)
-    row[:registry_references] && row[:registry_references].split('#').each do |registry_entry_id|
-      registry_entry = RegistryEntry.find(registry_entry_id) rescue nil
-      if registry_entry
-        RegistryReference.create(
-          registry_entry_id: registry_entry_id,
-          ref_object_id: ref_object.id,
-          ref_object_type: ref_object.class.name,
-          ref_position: 0,
-          original_descriptor: "",
-          ref_details: "",
-          ref_comments: "",
-          ref_info: "",
-          workflow_state: "checked",
-          interview_id: interview.id
-        )
-        registry_entry && registry_entry.touch
+  # Checks timestamps and resolves references-only rows within this interview.
+  # @return [void]
+  # @raise [Timecode::ImportFormatError] If any row is invalid or ambiguous
+  def validate_rows!
+    errors = registry_reference_issues
+    if @skip_invalid_register_links
+      @warnings = errors
+      errors = []
+    end
+    errors << ImportValidation.issue('edit_table.empty') if sheet.empty?
+
+    previous = {}
+    parsed_rows = []
+    sheet.each_with_index do |row, index|
+      location = { row: index + 2, tape: row[:tape_number], field: 'timecode' }
+      raw = row[:timecode]
+
+      # Validate timecodes
+      begin
+        row[:timecode] = Timecode.parse_import(raw.is_a?(String) ? raw.strip : raw)
+      rescue Timecode::ImportFormatError => e
+        errors.concat(ImportValidation.contextualize(e.issues, value: raw, location: location))
+        next
       end
+
+      # Validate tape number
+      number = row[:tape_number].to_s
+      unless /\A[1-9][0-9]*\z/.match?(number)
+        errors << ImportValidation.issue('tape.invalid_number', params: { value: row[:tape_number] }, location: location.merge(field: 'tape_number'))
+        next
+      end
+
+      timecode = row[:timecode]
+      parsed_rows << row.merge(original: raw, location: location)
+      # Compare by length first, then by digits, which handles hours above 99.
+      if previous[number] && ([timecode.length, timecode] <=> [previous[number].length, previous[number]]).negative?
+        errors << ImportValidation.issue('timecode.out_of_order', params: { value: raw, previous: previous[number] }, location: location)
+      end
+
+      previous[number] = timecode
+      next unless only_references
+
+      # References-only updates must identify one segment by tape and timecode alone.
+      tape = interview.tapes.find_by(number: number)
+      matches = tape ? tape.segments.where(timecode: timecode).to_a : []
+      if matches.one?
+        row[:segment] = matches.first
+      elsif matches.size > 1
+        errors << ImportValidation.issue('segment.duplicate_existing',
+          params: { value: raw, count: matches.size, timecode: timecode }, location: location)
+      else
+        errors << ImportValidation.issue('segment.not_unique', params: { value: raw }, location: location)
+      end
+    end
+    errors.concat(ImportValidation.duplicate_timecode_issues(parsed_rows))
+    raise Timecode::ImportFormatError.new(errors) if errors.any?
+  end
+
+  # Resolves all supplied register IDs in one project-scoped lookup before any writes.
+  # Keeps resolved records on each row for reuse when creating links.
+  # @return [Array<Hash>] Row-specific errors or skip warnings for missing, foreign, or malformed IDs
+  def registry_reference_issues
+    row_ids = sheet.map do |row|
+      value = row[:registry_references].to_s
+      value.blank? ? [] : value.split('#', -1).map(&:strip).uniq
+    end
+    ids = row_ids.flatten.grep(/\A[1-9][0-9]*\z/).uniq
+    entries = interview.project.registry_entries.where(id: ids).index_by { |entry| entry.id.to_s }
+    sheet.each_with_index.filter_map do |row, index|
+      missing = row_ids[index].reject { |id| entries.key?(id) }
+      row[:registry_entries] = entries.values_at(*row_ids[index]).compact
+      next if missing.empty?
+
+      ImportValidation.issue(
+        @skip_invalid_register_links ? 'registry.entries_skipped' : 'registry.entries_not_found',
+        params: { ids: missing.join(', '), count: missing.size },
+        location: { row: index + 2, tape: row[:tape_number], field: 'registry_references' }
+      )
+    end
+  end
+
+  # Creates links using the project-owned entries resolved during validation.
+  # @param row [Hash] Validated row with resolved register entries
+  # @param interview [Interview] Authorized destination interview
+  # @param ref_object [Segment] Segment receiving the links
+  # @return [void]
+  def create_references(row, interview, ref_object)
+    row.fetch(:registry_entries).each do |registry_entry|
+      RegistryReference.create!(
+        registry_entry: registry_entry,
+        ref_object_id: ref_object.id,
+        ref_object_type: ref_object.class.name,
+        ref_position: 0,
+        original_descriptor: '',
+        ref_details: '',
+        ref_comments: '',
+        ref_info: '',
+        workflow_state: 'checked',
+        interview_id: interview.id
+      )
+      registry_entry.touch
     end
   end
 
@@ -117,7 +318,7 @@ class EditTableImport
           }
         end
 
-        Annotation.create(
+        Annotation.create!(
           segment_id: segment.id,
           interview_id: interview.id,
           workflow_state: "public",

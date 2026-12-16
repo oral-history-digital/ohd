@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.1] - 2026-12-14
+
+### Fixed
+
+- fix(deploy): update DataCite password handling in environment files ([7d574bb88](https://github.com/oral-history-digital/ohd/commit/7d574bb8886c08b8ecf1bd55a7be4d9488cbe010))
+
+### Changed
+
+- chore: update exported translation strings ([9fe34874c](https://github.com/oral-history-digital/ohd/commit/9fe34874c7bea6de94e270930b8d7481997824af))
+
+## [2.14.0] - 2026-12-14
+
+### Added
+
+- feat: add kamal deploy ([#199](https://github.com/oral-history-digital/ohd/pull/199))
+- feat: improve transcript import handling in UI ([#193](https://github.com/oral-history-digital/ohd/pull/193))
+- feat: improve timecode handling ([#189](https://github.com/oral-history-digital/ohd/pull/189))
+- Add `nl` to project detail `locale` enum in OpenAPI contract ([#197](https://github.com/oral-history-digital/ohd/pull/197))
+- added nl-translations, enabled nl as available locale ([9248b3334](https://github.com/oral-history-digital/ohd/commit/9248b333499e5ec0a858702fcdfbeb088f7463f7))
+- add nl default texts (as well as they are in en for now) ([b617c7d4f](https://github.com/oral-history-digital/ohd/commit/b617c7d4f70749522ad803243eb208367de6bb96))
+- adding nl openapi definitions ([cbaa2e773](https://github.com/oral-history-digital/ohd/commit/cbaa2e77304737d74814a786a3f8c04263a54a1e))
+- editable accessibility pages ([5a0e374d4](https://github.com/oral-history-digital/ohd/commit/5a0e374d4f7b06223ea8ad7c318317cc9733c971))
+- add dotenv gem ([6d8ffd958](https://github.com/oral-history-digital/ohd/commit/6d8ffd9582ff5278fb7969bfb437306f2c826690))
+- add breadcrump to accessibility page ([803583487](https://github.com/oral-history-digital/ohd/commit/8035834878959d5ce3284a88e0c39f7052af12e9))
+
+### Changed
+
+- updating some gems ([92188d975](https://github.com/oral-history-digital/ohd/commit/92188d9758428fdb8813ecd7d407cc7bd1dbc456))
+- set dir=auto on TextPages ([8ff9b9bdf](https://github.com/oral-history-digital/ohd/commit/8ff9b9bdfe12e435d7b79b84a979123f53143338))
+
+### Fixed
+
+- fix(styles): keep page margins when no media player is shown ([bd81edda7](https://github.com/oral-history-digital/ohd/commit/bd81edda71f56f9486225547aecf042b15a2a258))
+- fix reset password mail template ([dff355f54](https://github.com/oral-history-digital/ohd/commit/dff355f543a77cea2636b633828a506c8c90f6fb))
+- Fix Rails CI dependency incompatibilities ([#196](https://github.com/oral-history-digital/ohd/pull/196))
+- Fix Rails CI session resets with Chrome 158 ([#195](https://github.com/oral-history-digital/ohd/pull/195))
+- Normdata fixes ([#185](https://github.com/oral-history-digital/ohd/pull/185))
+- do not find interviews by signature_original in metadata_import (they might be doubled now) ([b4c9fc43a](https://github.com/oral-history-digital/ohd/commit/b4c9fc43a2d2d756af736a8b5b54608c789e35fd))
+
 ## [2.13.3] - 2026-11-26
 
 ### Changed
@@ -929,7 +968,9 @@ Initial numbered public release of Oral History.Digital. The project has been de
 - Capistrano deploy recipes for staging and production; feature-branch staging deploys supported
 - Test suite and CI-ready structure (Rails tests, Jest for frontend)
 
-[2.13.3]: https://github.com/oral-history-digital/ohd/compare/v2.13.3...v2.13.3
+[2.14.1]: https://github.com/oral-history-digital/ohd/compare/v2.14.0...v2.14.1
+[2.14.0]: https://github.com/oral-history-digital/ohd/compare/v2.13.3...v2.14.0
+[2.13.3]: https://github.com/oral-history-digital/ohd/compare/v2.13.2...v2.13.3
 [2.13.2]: https://github.com/oral-history-digital/ohd/compare/v2.13.1...v2.13.2
 [2.13.1]: https://github.com/oral-history-digital/ohd/compare/v2.13.0...v2.13.1
 [2.13.0]: https://github.com/oral-history-digital/ohd/compare/v2.12.0...v2.13.0

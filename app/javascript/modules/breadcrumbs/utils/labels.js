@@ -7,6 +7,7 @@ export const STATIC_PAGE_CODES = [
     'privacy_protection',
     'contact',
     'legal_info',
+    'accessibility',
 ];
 
 export const CATALOG_TYPE_KEYS = {

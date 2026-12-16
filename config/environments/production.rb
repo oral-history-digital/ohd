@@ -106,10 +106,11 @@ Rails.application.configure do
     return_path: 'da-bounce@cedis.fu-berlin.de'
   }
 
-  config.require_master_key = true
+  # Capistrano links encrypted credentials; Kamal supplies secrets through env.
+  config.require_master_key = Rails.root.join('config/credentials.yml.enc').file?
 
   allowed_domains = YAML.load_file(Rails.root.join('config/allowed_domains.yml')).fetch(Rails.env, [])
-  extra_hosts = ENV.fetch('OHD_EXTRA_HOSTS_PRODUCTION', '').split(',').map(&:strip).reject(&:blank?)
+  extra_hosts = ENV.fetch('OHD_EXTRA_HOSTS', '').split(',').map(&:strip).reject(&:blank?)
 
   config.hosts = allowed_domains + extra_hosts
 
@@ -120,6 +121,14 @@ Rails.application.configure do
     config.hosts << "127.0.0.1"
     config.hosts << "portal.oral-history.localhost"
   end
+
+  config.hosts << IPAddr.new("10.0.0.0/8")
+  config.hosts << IPAddr.new("172.16.0.0/12")
+  config.hosts << IPAddr.new("192.168.0.0/16")
+
+  config.host_authorization = {
+    exclude: ->(request) { request.path == "/up" }
+  }
 
   config.hosts.uniq!
 end

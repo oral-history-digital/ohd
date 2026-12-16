@@ -104,10 +104,16 @@ Rails.application.configure do
     return_path: 'da-bounce@cedis.fu-berlin.de'
   }
 
-  config.require_master_key = true
+  # Capistrano links encrypted credentials; Kamal supplies secrets through env.
+  config.require_master_key = Rails.root.join('config/credentials.yml.enc').file?
 
   allowed_domains = YAML.load_file(Rails.root.join('config/allowed_domains.yml')).fetch(Rails.env, [])
-  extra_hosts = ENV.fetch('OHD_EXTRA_HOSTS_STAGING', '').split(',').map(&:strip).reject(&:blank?)
+  extra_hosts = ENV.fetch('OHD_EXTRA_HOSTS', '').split(',').map(&:strip).reject(&:blank?)
 
   config.hosts = (allowed_domains + extra_hosts).uniq
+
+  # Kamal checks /up using the container hostname rather than the public domain.
+  config.host_authorization = {
+    exclude: ->(request) { request.path == "/up" }
+  }
 end

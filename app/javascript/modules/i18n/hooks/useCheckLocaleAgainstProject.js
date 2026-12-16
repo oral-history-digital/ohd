@@ -50,12 +50,14 @@ export function useCheckLocaleAgainstProject() {
         const privacy_protection = location.pathname.match(
             /\/privacy_protection$/
         );
+        const accessibility = location.pathname.match(/\/accessibility$/);
 
         if (
             projectHasLocale(localeFromPath) ||
             password ||
             conditions ||
             privacy_protection ||
+            accessibility ||
             confirmation ||
             registration
         ) {
