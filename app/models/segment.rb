@@ -198,7 +198,7 @@ class Segment < ApplicationRecord
       tape = Tape.find opts[:tape_id]
 
       contributions = opts[:contributions] || segment.interview.contributions
-      speaker_designations = contributions.map(&:speaker_designation).reject(&:blank?)
+      speaker_designations = contributions.map(&:speaker_designation).reject(&:blank?).uniq
       #
       # regexps with capture groups, e.g. /(speaker one:)|(speaker two:)/
       #
@@ -220,8 +220,8 @@ class Segment < ApplicationRecord
         if splitted_text.length.even?
           speaker_designation = splitted_text.shift
           atts[:text] = splitted_text.shift.gsub(/\n+/, '')
-          person_id = contributions.select { |c| c.speaker_designation == speaker_designation}.first&.person_id
-          atts[:speaker_id] = person_id if person_id
+          person_ids = contributions.select { |c| c.speaker_designation == speaker_designation }.map(&:person_id).uniq
+          atts[:speaker_id] = person_ids.one? ? person_ids.first : nil
         else
           atts[:text] = splitted_text.shift.gsub(/\n+/, '')
           atts[:speaker_id] = segment.prev && segment.prev.speaker_id if !segment.speaker_id && segment.prev&.speaker_id

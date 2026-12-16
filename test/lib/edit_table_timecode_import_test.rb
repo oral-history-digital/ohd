@@ -33,6 +33,27 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     assert_equal 'FT', contribution.reload.speaker_designation
   end
 
+  test 'edit-table import leaves ambiguous speaker labels unassigned' do
+    @interview.contributions.each { |contribution| contribution.update!(speaker_designation: 'FT') }
+    with_table(['00:00:01.000'], speakers: ['FT']) do |path|
+      EditTableImport.new(@interview, path, :de).process
+    end
+    assert_nil @interview.segments.reload.sole.speaker_id
+  end
+
+  test 'edit-table import respects explicitly blank mappings despite matching initials' do
+    contribution = @interview.contributions.first
+    contribution.update!(speaker_designation: nil)
+    initials = contribution.person.initials
+    assert initials.present?
+    with_table(['00:00:01.000'], speakers: [initials]) do |path|
+      EditTableImport.new(@interview, path, :de, false,
+        contributions_attributes: { '0' => { id: contribution.id, speaker_designation: '' } }).process
+    end
+    assert_nil @interview.segments.reload.sole.speaker_id
+    assert_nil contribution.reload[:speaker_designation]
+  end
+
   test 'discovers checks and imports edit tables with tab semicolon and comma delimiters' do
     ["\t", ';', ','].each do |delimiter|
       with_table(['00:00:01.000'], delimiter: delimiter) do |path|

@@ -70,7 +70,18 @@ interview and permitted for transcript import. Tapes and speaker mappings are
 resolved within the authorized interview. Speaker mappings apply only to that upload:
 file labels resolve to people for segment speaker assignments and do not change
 contributors' saved speaker designations. This applies to spreadsheet, subtitle,
-ODT, and edit-table imports, including speaker-only updates.
+ODT, and edit-table imports, including speaker-only updates. Calculated initials
+are used as the default speaker designation when no manual designation is saved,
+including for export labels and suggested import mappings. Leaving an import
+mapping explicitly blank ("Choose…") excludes that person from matching for the
+upload; it does not fall back to their initials or another contribution role.
+When no mapping is supplied for a person, their existing designation or calculated
+initials remain available for default matching. Labels matching several different
+people remain unassigned on import; choose distinct file labels to resolve the
+mapping, or set distinct manual designations when using default matching.
+Transcript CSV and edit-table exports fall back to the segment's legacy speaker
+label when no person-based designation is available. Exporting a legacy label
+does not assign that segment to a person.
 
 ## Duration errors and plausibility warnings
 

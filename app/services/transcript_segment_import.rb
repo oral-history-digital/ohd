@@ -54,7 +54,8 @@ class TranscriptSegmentImport
     speakers_by_designation = speakers.select { |speaker| speaker.speaker_designation.present? }
                                       .group_by(&:speaker_designation)
     rows.each do |row|
-      row[:speaker_id] = speakers_by_designation.fetch(row[:speaker], []).first&.person_id
+      person_ids = speakers_by_designation.fetch(row[:speaker], []).map(&:person_id).uniq
+      row[:speaker_id] = person_ids.one? ? person_ids.first : nil
     end
     errors = rows.flat_map { |row| [duration_issue(row), tape_boundary_issue(row)].compact }
     raise Timecode::ImportFormatError, errors if errors.any?

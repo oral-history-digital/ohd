@@ -14,13 +14,15 @@ import { Modal } from 'modules/ui';
 import PropTypes from 'prop-types';
 import { FaUserEdit, FaUserPlus } from 'react-icons/fa';
 
+import SpeakerDesignationField from './SpeakerDesignationField';
+
 /**
  * Edits interview contributors while preserving nested forms and person-cache refreshes.
  * @param {Object} props - Record data, form options, and mutation callbacks.
  * @returns {React.ReactElement|null} Editing controls and request feedback.
  */
 export default function ContributionForm({
-    withSpeakerDesignation,
+    withSpeakerDesignation = true,
     locale,
     data,
     nested,
@@ -139,6 +141,8 @@ export default function ContributionForm({
     if (withSpeakerDesignation) {
         formElements.push({
             attribute: 'speaker_designation',
+            component: SpeakerDesignationField,
+            people: peopleData,
             value: data?.speaker_designation,
         });
     }

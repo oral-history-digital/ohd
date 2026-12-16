@@ -150,7 +150,8 @@ class EditTableImport
   def import_rows
     sheet.each do |row|
       unless only_references
-        speaker_id = contributions.key(row[:speaker_designation])
+        speaker_ids = contributions.select { |_person_id, label| label == row[:speaker_designation] }.keys
+        speaker_id = speaker_ids.one? ? speaker_ids.first : nil
 
         translations_attributes = []
         (interview.alpha3s | interview.project.available_locales.map{|l| ISO_639.find(l).alpha3}).each do |locale|

@@ -57,7 +57,7 @@ class TranscriptOdtImportTest < ActiveSupport::TestCase
   test 'applies settings before importing text and defaults the shift to zero' do
     @interview.stub(:create_or_update_segments_from_text, lambda { |path, id, locale, contributions:|
       assert_equal ['upload.odt', @tape.id, 'eng'], [path, id, locale]
-      assert_equal @interview.contributions.pluck(:person_id, :speaker_designation),
+      assert_equal @interview.contributions.map { |contribution| [contribution.person_id, contribution.speaker_designation] },
         contributions.map { |contribution| [contribution.person_id, contribution.speaker_designation] }
       assert_equal 600, @tape.reload.duration
       assert_equal 0, @tape.time_shift
