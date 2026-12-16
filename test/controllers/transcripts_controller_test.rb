@@ -295,6 +295,17 @@ class TranscriptsControllerTest < ActionController::TestCase
     end
   end
 
+  test 'edit-table uploads return a wrong-file issue during discovery and pre-check without writes' do
+    sign_in User.find_by!(email: 'alice@example.com')
+    with_validation_upload("Tape\tTimecode\tSpeaker\tTranscript (rus)\n1\t00:45:00.000\tINT\tText\n2\t00:00:01.000\tINT\tText\n", '.csv') do |parameters|
+      [:speakers, :validate].each do |action|
+        assert_read_only_validation(parameters, action: action)
+        assert_response :unprocessable_entity
+        assert_equal ['file.edit_table_in_transcript'], JSON.parse(response.body)['issues'].pluck('code')
+      end
+    end
+  end
+
   test 'pre-check returns actionable delimiter errors without writes' do
     sign_in User.find_by!(email: 'alice@example.com')
     cases = [

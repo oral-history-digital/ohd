@@ -36,7 +36,7 @@ class TranscriptSpreadsheetImport
   #
   # @param file_path [String] Uploaded spreadsheet path
   # @return [Array<Hash>] Validated rows with durations and matching segments
-  # @raise [Timecode::ImportFormatError] If timestamps, targets, or calculated durations are invalid
+  # @raise [Timecode::ImportFormatError] If the file type, timestamps, targets, or durations are invalid
   def validate!(file_path)
     rows = parse_rows(file_path)
     if rows.empty?
@@ -61,7 +61,7 @@ class TranscriptSpreadsheetImport
   # @param file_path [String] Path to the uploaded spreadsheet
   # @return [Array<Hash>] Rows with canonical timecodes and their source locations
   def parse_rows(file_path)
-    workbook = ImportTableReader.open(file_path, headers: HEADERS, labels: HEADER_LABELS)
+    workbook = ImportTableReader.open(file_path, headers: HEADERS, labels: HEADER_LABELS, expected_format: :transcript)
     rows = []
     errors = []
     previous = nil

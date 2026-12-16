@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-import { useImportSpeakers } from './useImportSpeakers';
+import { useImportFileInspection } from './useImportFileInspection';
 
 const response = (speakers = ['AM']) => ({
     status: 200,
@@ -16,7 +16,7 @@ test('reads labels on file selection using only the scoped archive ID and file',
     const file = new File(['text'], 'transcript.csv');
     const { result, rerender } = renderHook(
         ({ file }) =>
-            useImportSpeakers(
+            useImportFileInspection(
                 '/adg/de',
                 'transcripts',
                 'transcript',
@@ -27,7 +27,7 @@ test('reads labels on file selection using only the scoped archive ID and file',
     );
     expect(fetch).not.toHaveBeenCalled();
     rerender({ file });
-    await waitFor(() => expect(result.current.options).toEqual(['AM']));
+    await waitFor(() => expect(result.current.speakers).toEqual(['AM']));
     const [url, options] = fetch.mock.calls[0];
     expect(url).toBe('/adg/de/transcripts/speakers');
     expect(options.headers['X-CSRF-Token']).toBe('test-token');
@@ -44,7 +44,7 @@ test('discards obsolete labels when file, project, or interview changes and on u
     const file = new File(['text'], 'transcript.csv');
     const { result, rerender, unmount } = renderHook(
         ({ file, path, archiveId }) =>
-            useImportSpeakers(
+            useImportFileInspection(
                 path,
                 'transcripts',
                 'transcript',
@@ -61,9 +61,9 @@ test('discards obsolete labels when file, project, or interview changes and on u
     });
     expect(firstSignal.aborted).toBe(true);
     await act(async () => finish[0](response(['OLD'])));
-    expect(result.current.options).toBeNull();
+    expect(result.current.speakers).toBeNull();
     await act(async () => finish[1](response(['NEW'])));
-    expect(result.current.options).toEqual(['NEW']);
+    expect(result.current.speakers).toEqual(['NEW']);
     rerender({ file, path: '/other/de', archiveId: 'other002' });
     unmount();
     expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
@@ -79,7 +79,7 @@ test.each([403, 422, 500])(
         });
         const file = new File(['x'], 'table.csv');
         const { result } = renderHook(() =>
-            useImportSpeakers(
+            useImportFileInspection(
                 '/adg/de',
                 'edit_tables',
                 'edit_table',
@@ -88,6 +88,34 @@ test.each([403, 422, 500])(
             )
         );
         await waitFor(() => expect(result.current.error).toBe(true));
-        expect(result.current.options).toBeNull();
+        expect(result.current.speakers).toBeNull();
+    }
+);
+
+test.each(['file.edit_table_in_transcript', 'file.transcript_in_edit_table'])(
+    'returns immediate wrong-file guidance instead of manual entry for %s',
+    async (code) => {
+        fetch.mockResolvedValue({
+            status: 422,
+            json: async () => ({
+                issues: [{ code, params: {}, location: {} }],
+            }),
+        });
+        const file = new File(['x'], 'wrong.csv');
+        const { result } = renderHook(() =>
+            useImportFileInspection(
+                '/adg/de',
+                'transcripts',
+                'transcript',
+                'adg001',
+                file
+            )
+        );
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(result.current.error).toBe(false);
+        expect(result.current.speakers).toBeNull();
+        expect(result.current.issues).toEqual([
+            { code, params: {}, location: {} },
+        ]);
     }
 );

@@ -40,7 +40,7 @@ export default function InterviewContributors({
                         {(close) => (
                             <ContributionFormContainer
                                 interview={interview}
-                                withSpeakerDesignation={withSpeakerDesignation}
+                                withSpeakerDesignation
                                 submitData={submitData}
                                 onSubmit={close}
                                 onCancel={close}

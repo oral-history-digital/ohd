@@ -7,6 +7,23 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     @interview = DataHelper.interview_with_everything(@project, 1, true)
   end
 
+  test 'transcript pre-check and actual import reject an exported edit table without replacing segments' do
+    tape = @interview.tapes.first
+    original = @interview.segments.pluck(:id, :timecode)
+    [:de, :en, :ru].each do |locale|
+      ["\t", ';', ','].each do |delimiter|
+        with_table(['00:45:00.000', '00:00:01.000'], tape_numbers: [1, 2], header_locale: locale, delimiter: delimiter) do |path|
+          importer = TranscriptSpreadsheetImport.new(tape, @interview.alpha3, delete_existing: true)
+          [:validate!, :call].each do |method|
+            error = assert_raises(Timecode::ImportFormatError) { importer.public_send(method, path) }
+            assert_equal ['file.edit_table_in_transcript'], error.issues.pluck(:code)
+          end
+          assert_equal original, @interview.segments.pluck(:id, :timecode)
+        end
+      end
+    end
+  end
+
   test 'validation preserves tapes and uses proposed speaker designations without saving' do
     original = @interview.tapes.pluck(:id)
     contribution = @interview.contributions.first
@@ -20,6 +37,38 @@ class EditTableTimecodeImportTest < ActiveSupport::TestCase
     end
     assert_equal original, @interview.tapes.pluck(:id)
     assert_equal designation, contribution.reload.speaker_designation
+  end
+
+  test 'edit-table import maps upload labels without changing saved designations' do
+    contribution = @interview.contributions.first
+    contribution.update!(speaker_designation: 'FT')
+    with_table(['00:00:01.000'], speakers: ['speaker_00']) do |path|
+      EditTableImport.new(@interview, path, :de, false,
+        contributions_attributes: { '0' => { id: contribution.id, speaker_designation: 'speaker_00' } }).process
+    end
+    assert_equal contribution.person_id, @interview.segments.reload.sole.speaker_id
+    assert_equal 'FT', contribution.reload.speaker_designation
+  end
+
+  test 'edit-table import leaves ambiguous speaker labels unassigned' do
+    @interview.contributions.each { |contribution| contribution.update!(speaker_designation: 'FT') }
+    with_table(['00:00:01.000'], speakers: ['FT']) do |path|
+      EditTableImport.new(@interview, path, :de).process
+    end
+    assert_nil @interview.segments.reload.sole.speaker_id
+  end
+
+  test 'edit-table import respects explicitly blank mappings despite matching initials' do
+    contribution = @interview.contributions.first
+    contribution.update!(speaker_designation: nil)
+    initials = contribution.person.initials
+    assert initials.present?
+    with_table(['00:00:01.000'], speakers: [initials]) do |path|
+      EditTableImport.new(@interview, path, :de, false,
+        contributions_attributes: { '0' => { id: contribution.id, speaker_designation: '' } }).process
+    end
+    assert_nil @interview.segments.reload.sole.speaker_id
+    assert_nil contribution.reload[:speaker_designation]
   end
 
   test 'discovers checks and imports edit tables with tab semicolon and comma delimiters' do

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Opens import spreadsheets and selects CSV delimiters using distinct required header cells.
+# Opens import spreadsheets, detects the wrong import type, and selects CSV delimiters.
 # Existing preferred formats take precedence; ambiguous fallback formats are rejected.
 class ImportTableReader
   DELIMITERS = [CSV_OPTIONS.fetch(:col_sep), ';', ','].uniq.freeze
@@ -10,25 +10,90 @@ class ImportTableReader
   # @param headers [Hash] Required attribute names and accepted headings or patterns
   # @param labels [Hash] Readable column names for missing-header diagnostics
   # @param preferred_delimiters [Array<String>] Existing delimiters to try before fallback detection
+  # @param expected_format [Symbol, nil] Import mode (:transcript or :edit_table) for wrong-file diagnostics
   # @return [Roo::Base] Workbook configured for the selected delimiter
-  # @raise [Timecode::ImportFormatError] If CSV headers or delimiters cannot be identified safely
-  def self.open(path, headers:, labels: headers, preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep)])
-    return Roo::Spreadsheet.open(path, csv_options: CSV_OPTIONS) unless File.extname(path).casecmp?('.csv')
+  # @raise [Timecode::ImportFormatError] If the file targets the other importer or headers/delimiters are invalid
+  def self.open(path, headers:, labels: headers, preferred_delimiters: [CSV_OPTIONS.fetch(:col_sep)], expected_format: nil)
+    format_patterns = format_header_patterns if expected_format
+    unless File.extname(path).casecmp?('.csv')
+      workbook = Roo::Spreadsheet.open(path, csv_options: CSV_OPTIONS)
+      if expected_format
+        workbook.sheets.each do |name|
+          check_format!(workbook.sheet(name).each.take(101), expected_format, format_patterns, sheet: name)
+        end
+      end
+      return workbook
+    end
 
+    candidate = select_csv_candidate(path, headers, preferred_delimiters, expected_format)
+    check_format!([candidate[:header]], expected_format, format_patterns) if candidate
+    reject_headers(candidate, headers, labels) unless candidate && candidate[:score] == headers.size
+    checked_sheet(candidate)
+  end
+
+  # Selects a preferred CSV interpretation, or an unambiguous alternative.
+  # @param path [String] Uploaded CSV path
+  # @param headers [Hash] Required heading patterns
+  # @param preferred_delimiters [Array<String>] Delimiters tried before alternatives
+  # @param expected_format [Symbol, nil] Whether column width should break ties for wrong-file detection
+  # @return [Hash, nil] Selected candidate, or the closest header match for diagnostics
+  # @raise [Timecode::ImportFormatError] If multiple alternative delimiters match
+  private_class_method def self.select_csv_candidate(path, headers, preferred_delimiters, expected_format)
     candidates = []
     preferred_delimiters.each do |delimiter|
       candidate = csv_candidate(path, delimiter, headers)
       candidates << candidate if candidate
-      return checked_sheet(candidate) if candidate && candidate[:score] == headers.size
+      return candidate if candidate && candidate[:score] == headers.size
     end
     alternatives = (DELIMITERS - preferred_delimiters).filter_map do |delimiter|
       csv_candidate(path, delimiter, headers)
     end
     matches = alternatives.select { |candidate| candidate[:score] == headers.size }
     raise Timecode::ImportFormatError, ImportValidation.issue('file.csv_ambiguous_delimiter') if matches.many?
-    return checked_sheet(matches.first) if matches.one?
 
-    reject_headers((candidates + alternatives).max_by { |candidate| candidate[:score] }, headers, labels)
+    matches.first || (candidates + alternatives).max_by do |candidate|
+      [candidate[:score], expected_format ? candidate[:columns] : 0]
+    end
+  end
+
+  # Reuses importer-owned headings, requiring whole-cell matches for format detection.
+  # @return [Hash{Symbol => Regexp}] Edit-table headings and the plain transcript heading
+  private_class_method def self.format_header_patterns
+    columns = %i[tape_number timecode speaker_designation transcript].index_with(nil)
+    patterns = EditTableImport.header_patterns(columns, ignore_case: true)
+    transcript = TranscriptSpreadsheetImport::HEADERS.transform_values { |pattern| /\A(?:#{pattern})\z/ }
+    patterns.merge(
+      timecode: Regexp.union(patterns[:timecode], transcript[:timecode]),
+      speaker_designation: Regexp.union(patterns[:speaker_designation], transcript[:speaker]),
+      plain_transcript: transcript[:transcript]
+    )
+  end
+
+  # Rejects a recognizable file for the other importer before row-level validation.
+  # @param rows [Array<Array<Object>>] Candidate header rows
+  # @param expected_format [Symbol, nil] Selected import mode
+  # @param patterns [Hash, nil] Translated heading patterns
+  # @param location [Hash] Optional worksheet context
+  # @return [void]
+  # @raise [Timecode::ImportFormatError] If the headings identify the other file format
+  private_class_method def self.check_format!(rows, expected_format, patterns, location = {})
+    return unless expected_format
+
+    fields, code = if expected_format == :transcript
+                     [%i[timecode speaker_designation tape_number transcript], 'file.edit_table_in_transcript']
+                   else
+                     [%i[timecode speaker_designation plain_transcript], 'file.transcript_in_edit_table']
+                   end
+    rows.each do |row|
+      cells = Array(row).map { |cell| cell.to_s.strip }
+      # A tape column can indicate an incomplete edit table, so keep its missing-header diagnostics.
+      next if expected_format == :edit_table && cells.grep(patterns[:tape_number]).any?
+
+      matches = fields.map { |field| cells.grep(patterns.fetch(field)).first }
+      next unless matches.all? && matches.uniq.size == fields.size
+
+      raise Timecode::ImportFormatError, ImportValidation.issue(code, location: location)
+    end
   end
 
   # Scores Roo's first matching header row, or its closest candidate within 101 rows.

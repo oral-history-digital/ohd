@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.1] - 2026-12-14
+
+### Fixed
+
+- fix(deploy): update DataCite password handling in environment files ([7d574bb88](https://github.com/oral-history-digital/ohd/commit/7d574bb8886c08b8ecf1bd55a7be4d9488cbe010))
+
+### Changed
+
+- chore: update exported translation strings ([9fe34874c](https://github.com/oral-history-digital/ohd/commit/9fe34874c7bea6de94e270930b8d7481997824af))
+
 ## [2.14.0] - 2026-12-14
 
 ### Added
@@ -958,6 +968,7 @@ Initial numbered public release of Oral History.Digital. The project has been de
 - Capistrano deploy recipes for staging and production; feature-branch staging deploys supported
 - Test suite and CI-ready structure (Rails tests, Jest for frontend)
 
+[2.14.1]: https://github.com/oral-history-digital/ohd/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/oral-history-digital/ohd/compare/v2.13.3...v2.14.0
 [2.13.3]: https://github.com/oral-history-digital/ohd/compare/v2.13.2...v2.13.3
 [2.13.2]: https://github.com/oral-history-digital/ohd/compare/v2.13.1...v2.13.2

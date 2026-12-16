@@ -4,7 +4,7 @@ require 'rake'
 require 'csv'
 require 'tempfile'
 
-# Verifies read-only timecode classification and report contents.
+# Verifies read-only timecode format and duplicate audits and their CSV reports.
 class SegmentsAuditTest < ActiveSupport::TestCase
   # Loads the task in an isolated Rake application.
   # @return [void]
@@ -186,4 +186,91 @@ class SegmentsAuditTest < ActiveSupport::TestCase
     end
     scope.verify
   end
+  test 'duplicate audit groups by interview and tape regardless of speaker and exports group details' do
+    interview = Project.find_by!(shortname: 'test').interviews.first
+    tape = interview.tapes.first
+    second_tape = interview.tapes.create!(number: 2, media_id: "#{interview.archive_id}_duplicate_audit_02")
+    other = Interview.create!(project: Project.find_by!(shortname: 'ohd'), archive_id: 'ohd999', media_type: 'audio')
+    timecode = '77:12:34.567'
+    rows = [
+      { interview_id: interview.id, tape_id: tape.id, timecode: timecode, speaker_id: nil },
+      { interview_id: interview.id, tape_id: tape.id, timecode: timecode, speaker_id: 1 },
+      { interview_id: interview.id, tape_id: tape.id, timecode: timecode, speaker_id: 2 },
+      { interview_id: interview.id, tape_id: second_tape.id, timecode: timecode, speaker_id: nil },
+      { interview_id: interview.id, tape_id: second_tape.id, timecode: timecode, speaker_id: nil },
+      # Deliberately inconsistent legacy ownership must still form a separate interview group.
+      { interview_id: other.id, tape_id: tape.id, timecode: timecode, speaker_id: nil },
+      { interview_id: other.id, tape_id: tape.id, timecode: timecode, speaker_id: nil },
+      { interview_id: interview.id, tape_id: tape.id, timecode: '77:12:35.000', speaker_id: nil }
+    ]
+    Segment.insert_all!(rows, record_timestamps: false)
+    Tempfile.create(['segment-duplicates', '.csv']) do |file|
+      ENV['CSV_PATH'] = file.path
+      writes = []
+      subscriber = ->(*event) { writes << event.last[:sql] if event.last[:sql].match?(/\A\s*(INSERT|UPDATE|DELETE)\b/i) }
+      output = nil
+      ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') do
+        output, = capture_io { Rake::Task['segments:audit_duplicates'].invoke }
+      end
+      assert_empty writes
+      assert_includes output, "archive_id=#{interview.archive_id.inspect} project=#{interview.project.shortname.inspect} " \
+        'duplicate_groups=2 affected_segments=5 excess_segments=3'
+      exported = CSV.read(file.path, headers: true)
+      findings = exported.select { |row| row['timecode'] == timecode }
+      assert_equal 3, findings.size
+      own = findings.select { |row| row['interview_id'] == interview.id.to_s }
+      assert_equal %w[2 3], own.map { |row| row['segment_count'] }.sort
+      assert_equal %w[1 2], own.map { |row| row['excess_segments'] }.sort
+      assert_equal [tape.id, second_tape.id].map(&:to_s).sort, own.map { |row| row['tape_id'] }.sort
+      own.each do |row|
+        assert_equal interview.archive_id, row['archive_id']
+        assert_equal interview.project_id.to_s, row['project_id']
+        assert_equal interview.project.shortname, row['project_shortname']
+        assert_equal "#{interview.project.domain_with_optional_identifier}/#{interview.project.default_locale}/interviews/#{interview.archive_id}", row['interview_url']
+      end
+      foreign = findings.find { |row| row['interview_id'] == other.id.to_s }
+      assert_equal other.archive_id, foreign['archive_id']
+      assert_equal other.project.shortname, foreign['project_shortname']
+      refute exported.any? { |row| row['timecode'] == '77:12:35.000' }
+    end
+  end
+
+  test 'duplicate audit includes null keys and missing parent records' do
+    missing_interview = Interview.maximum(:id) + 1
+    missing_tape = Tape.maximum(:id) + 1
+    rows = [
+      { interview_id: nil, tape_id: nil, timecode: nil },
+      { interview_id: nil, tape_id: nil, timecode: nil },
+      { interview_id: missing_interview, tape_id: missing_tape, timecode: '88:00:00.000' },
+      { interview_id: missing_interview, tape_id: missing_tape, timecode: '88:00:00.000' }
+    ]
+    Segment.insert_all!(rows, record_timestamps: false)
+    Tempfile.create(['segment-duplicates', '.csv']) do |file|
+      ENV['CSV_PATH'] = file.path
+      output, = capture_io { Rake::Task['segments:audit_duplicates'].invoke }
+      assert_includes output, 'Null values are included.'
+      exported = CSV.read(file.path, headers: true)
+      nulls = exported.find { |row| row['interview_id'].nil? && row['tape_id'].nil? && row['timecode'].nil? }
+      assert_equal '2', nulls['segment_count']
+      orphan = exported.find { |row| row['interview_id'] == missing_interview.to_s }
+      assert_equal missing_tape.to_s, orphan['tape_id']
+      assert_nil orphan['archive_id']
+      assert_nil orphan['project_id']
+      assert_nil orphan['interview_url']
+    end
+  end
+
+  test 'duplicate audit exports an empty report when no duplicates exist' do
+    Segment.delete_all
+    Tempfile.create(['segment-duplicates', '.csv']) do |file|
+      ENV['CSV_PATH'] = file.path
+      output, = capture_io { Rake::Task['segments:audit_duplicates'].invoke }
+      assert_includes output, 'Duplicate groups: 0; affected segments: 0; excess segments: 0'
+      exported = CSV.read(file.path, headers: true)
+      assert_empty exported
+      assert_includes exported.headers, 'segment_count'
+      assert_includes exported.headers, 'interview_id'
+    end
+  end
+
 end
