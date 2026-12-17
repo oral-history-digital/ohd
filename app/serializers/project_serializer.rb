@@ -62,6 +62,7 @@ class ProjectSerializer < ApplicationSerializer
     :display_ohd_link,
     :show_preview_img,
     :show_legend,
+    :show_references_wo_login_in_map_or_fulltext_search,
     :default_search_order,
     :workflow_state,
     :grant_project_access_instantly,

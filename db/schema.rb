@@ -115,8 +115,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.text "message_en", size: :medium
     t.text "message_de", size: :medium
     t.boolean "active", default: false, null: false
-    t.datetime "start_date", default: -> { "current_timestamp(6)" }, null: false
-    t.datetime "end_date", null: false
+    t.datetime "start_date", default: -> { "CURRENT_TIMESTAMP(6)" }, null: false
+    t.datetime "end_date", default: -> { "(now() + interval 10 day)" }, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.boolean "edit_mode_only", default: false, null: false
@@ -765,6 +765,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.string "used_doi_prefix"
     t.string "doi_status"
     t.string "display_shortname"
+    t.boolean "show_references_wo_login_in_map_or_fulltext_search", default: true, null: false
     t.index ["workflow_state"], name: "index_projects_on_workflow_state"
   end
 
@@ -781,7 +782,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_140000) do
     t.integer "children_count", default: 0
     t.integer "parents_count", default: 0
     t.integer "project_id"
-    t.virtual "has_geo_coords", type: :boolean, as: "`latitude` is not null and `latitude` <> '' and `longitude` is not null and `longitude` <> ''", stored: true
+    t.boolean "has_geo_coords"
     t.index ["code"], name: "index_registry_entries_on_code", length: 50
     t.index ["has_geo_coords"], name: "index_registry_entries_on_has_geo_coords"
     t.index ["project_id"], name: "index_registry_entries_on_project_id"

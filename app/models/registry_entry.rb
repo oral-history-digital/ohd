@@ -243,6 +243,7 @@ class RegistryEntry < ApplicationRecord
   class << self
 
     %w(
+      places
       subjects
       level_of_indexing
       level_of_indexing_transcript
@@ -255,6 +256,13 @@ class RegistryEntry < ApplicationRecord
         umbrella.root_registry_entry.children.find_by(code: code) ||
           umbrella.registry_entries.find_by(code: code)
       end
+    end
+
+    # Returns the IDs of the umbrella places entry and all its descendants.
+    #
+    # @return [Array<Integer>] registry entry IDs of the umbrella places subtree
+    def umbrella_places_subtree_entry_ids
+      umbrella_places&.subtree_entry_ids || []
     end
 
     def merge(opts={})
@@ -281,6 +289,20 @@ class RegistryEntry < ApplicationRecord
 
     child_registry_hierarchies.update_all(ancestor_id: merge_to_id)
     parent_registry_hierarchies.destroy_all
+  end
+
+  # Returns the IDs of this entry and all entries below it in the hierarchy.
+  #
+  # @return [Array<Integer>] entry IDs including self and all descendants
+  def subtree_entry_ids
+    ids = [id]
+    frontier = [id]
+    while frontier.any?
+      child_ids = RegistryHierarchy.where(ancestor_id: frontier).pluck(:descendant_id) - ids
+      ids.concat(child_ids)
+      frontier = child_ids
+    end
+    ids
   end
 
   def all_relatives(descending=true)

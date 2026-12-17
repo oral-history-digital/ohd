@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import classNames from 'classnames';
 import { useI18n } from 'modules/i18n';
 import { MARKER_COLOR_MULTIPLE_TYPES, useMapReferenceTypes } from 'modules/map';
+import { useProject } from 'modules/routes';
 import { Checkbox } from 'modules/ui';
 import PropTypes from 'prop-types';
 
@@ -15,19 +16,21 @@ export default function MapFilter({
     toggleMapFilter,
 }) {
     const { t } = useI18n();
+    const { project } = useProject() || {};
+    const isUmbrella = Boolean(project?.is_umbrella);
     const { referenceTypes } = useMapReferenceTypes();
     const { locationTypes } = useMapFilter();
 
     useEffect(() => {
-        if (referenceTypes) {
+        if (!isUmbrella && referenceTypes) {
             const initialFilter = referenceTypes
                 .map((type) => type.id.toString())
                 .slice(0, MAP_NUM_INITIALLY_SELECTED_TYPES);
             initializeMapFilter(initialFilter);
         }
-    }, [JSON.stringify(referenceTypes)]);
+    }, [JSON.stringify(referenceTypes), isUmbrella]);
 
-    if (!locationTypes) {
+    if (isUmbrella || !locationTypes) {
         return null;
     }
 

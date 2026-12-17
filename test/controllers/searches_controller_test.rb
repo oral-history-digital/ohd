@@ -256,6 +256,121 @@ class SearchesControllerTest < ActionController::TestCase
     assert_equal 2, computations
   end
 
+  test 'umbrella map references use the places subtree without reference type filtering' do
+    umbrella = Project.find_by!(shortname: 'ohd')
+    root = umbrella.root_registry_entry
+    places = RegistryEntry.create!(project: umbrella, code: 'places', workflow_state: 'public')
+    RegistryHierarchy.create!(ancestor: root, descendant: places)
+    country = RegistryEntry.create!(project: umbrella, workflow_state: 'public')
+    RegistryHierarchy.create!(ancestor: places, descendant: country)
+    place = RegistryEntry.create!(project: umbrella, workflow_state: 'public')
+    RegistryHierarchy.create!(ancestor: country, descendant: place)
+
+    calls = []
+    repository = Object.new
+    repository.define_singleton_method(:map_interview_references_for) do |ids, _person_ids, _interview_ids, _scope, all_reference_types:|
+      calls << [:interview, Array(ids).sort, all_reference_types]
+      []
+    end
+    repository.define_singleton_method(:map_segment_references_for) do |ids, _interview_ids, _scope|
+      calls << [:segment, Array(ids).sort, nil]
+      []
+    end
+    search = Struct.new(:hits).new([])
+
+    Interview.stub(:archive_search, search) do
+      RegistryReferenceRepository.stub(:new, repository) do
+        @controller.stub(:current_project, umbrella) do
+          get :map_references, params: { id: places.id, locale: 'en', format: :json }
+          assert_response :success
+          payload = JSON.parse(response.body)
+          assert_equal [], payload['interview_references']
+          assert_equal [], payload['segment_references']
+          assert_equal [
+            [:interview, [places.id, country.id, place.id].sort, true],
+            [:segment, [places.id, country.id, place.id].sort, nil]
+          ], calls
+
+          calls.clear
+          get :map_references, params: { id: country.id, locale: 'en', format: :json }
+          assert_response :success
+          assert_equal [
+            [:interview, [country.id, place.id].sort, true],
+            [:segment, [country.id, place.id].sort, nil]
+          ], calls
+        end
+      end
+    end
+  end
+
+  test 'umbrella map reference types are empty' do
+    umbrella = Project.find_by!(shortname: 'ohd')
+    @controller.stub(:current_project, umbrella) do
+      get :map_reference_types, params: { locale: 'en', format: :json }
+      assert_response :success
+      assert_equal [], JSON.parse(response.body)
+    end
+  end
+
+  test 'umbrella map entries are restricted to the places subtree' do
+    umbrella = Project.find_by!(shortname: 'ohd')
+    umbrella.metadata_fields.create!(source: 'Interview', name: 'archive_id', map_color: '#000')
+    root = umbrella.root_registry_entry
+    places = RegistryEntry.create!(project: umbrella, code: 'places', workflow_state: 'public')
+    RegistryHierarchy.create!(ancestor: root, descendant: places)
+    country = RegistryEntry.create!(project: umbrella, workflow_state: 'public')
+    RegistryHierarchy.create!(ancestor: places, descendant: country)
+
+    captured = nil
+    repository = Struct.new(:combined_entries_for_map).new([])
+    new_repository = lambda do |_project_id, _person_ids, _interview_ids, _scope, registry_entry_ids:, all_reference_types:|
+      captured = { registry_entry_ids: Array(registry_entry_ids).sort, all_reference_types: all_reference_types }
+      repository
+    end
+    search = Struct.new(:hits).new([])
+
+    Rails.stub(:cache, ActiveSupport::Cache::MemoryStore.new) do
+      Interview.stub(:archive_search, search) do
+        RegistryEntryRepository.stub(:new, new_repository) do
+          @controller.stub(:current_project, umbrella) do
+            get :map, params: { locale: 'en', format: :json }
+            assert_response :success
+            assert_equal [places.id, country.id].sort, captured[:registry_entry_ids]
+            assert_equal true, captured[:all_reference_types]
+          end
+        end
+      end
+    end
+  end
+
+  test 'non-umbrella map reference types return configured map types' do
+    project = Project.find_by!(shortname: 'test')
+    registry_reference_type = RegistryReferenceType.create!(
+      project: project,
+      name: 'Birth place',
+      code: "birth_#{SecureRandom.hex(2)}"
+    )
+    MetadataField.create!(
+      project: project,
+      source: 'RegistryReferenceType',
+      ref_object_type: 'Person',
+      registry_reference_type: registry_reference_type,
+      use_in_map_search: true,
+      map_color: '#123456',
+      label: 'Birth place'
+    )
+
+    @controller.stub(:current_project, project) do
+      get :map_reference_types, params: { locale: 'en', format: :json }
+      assert_response :success
+      payload = JSON.parse(response.body)
+      assert_equal 1, payload.size
+      assert_equal registry_reference_type.id, payload.first['id']
+      assert_equal 'Birth place', payload.first['name']
+      assert_equal '#123456', payload.first['color']
+    end
+  end
+
   private
 
   # Checks both response formats and rejects content queries before they execute.

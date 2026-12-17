@@ -138,6 +138,11 @@ export default function EditProjectConfigPage() {
             type: 'checkbox',
         },
         {
+            elementType: 'input',
+            attribute: 'show_references_wo_login_in_map_or_fulltext_search',
+            type: 'checkbox',
+        },
+        {
             attribute: 'archive_id_number_length',
             validate: function (v) {
                 return /^\d+$/.test(v);
