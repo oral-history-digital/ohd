@@ -1,16 +1,61 @@
 import { useEffect } from 'react';
 
 import { setArchiveId } from 'modules/archive';
+import { useProjectDetail } from 'modules/data';
 import { useI18n } from 'modules/i18n';
 import { TapeAndTime } from 'modules/interview-helpers';
 import { sendTimeChangeRequest } from 'modules/media-player';
-import { usePathBase } from 'modules/routes';
+import { LinkOrA } from 'modules/routes';
 import { Spinner } from 'modules/spinners';
+import { formatTimecode } from 'modules/utils';
 import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
-import { Link } from 'react-router-dom';
 
 import useMapReferences from '../map-references/useMapReferences';
+
+/**
+ * Renders a map popup reference link using the linked project's domain routing.
+ *
+ * @param {Object} props - Reference link properties.
+ * @param {number} props.projectId - Project ID of the referenced interview.
+ * @param {string} props.archiveId - Public interview identifier.
+ * @param {string} [props.className] - CSS classes for the link.
+ * @param {string} [props.params] - Optional query string appended to the URL.
+ * @param {Function} [props.onLinkClick] - Called before navigating within the SPA.
+ * @param {React.ReactNode} props.children - Link content.
+ * @returns {React.ReactElement} Link or plain text while the project is unavailable.
+ */
+function MapPopupLink({
+    projectId,
+    archiveId,
+    className,
+    params,
+    onLinkClick,
+    children,
+}) {
+    const { project } = useProjectDetail(projectId);
+
+    return (
+        <LinkOrA
+            project={project}
+            to={`interviews/${archiveId}`}
+            className={className}
+            params={params}
+            onLinkClick={onLinkClick}
+        >
+            {children}
+        </LinkOrA>
+    );
+}
+
+MapPopupLink.propTypes = {
+    projectId: PropTypes.number,
+    archiveId: PropTypes.string.isRequired,
+    className: PropTypes.string,
+    params: PropTypes.string,
+    onLinkClick: PropTypes.func,
+    children: PropTypes.node.isRequired,
+};
 
 export default function SearchMapPopup({
     title,
@@ -18,7 +63,6 @@ export default function SearchMapPopup({
     onUpdate = (f) => f,
 }) {
     const { t } = useI18n();
-    const pathBase = usePathBase();
     const dispatch = useDispatch();
 
     const {
@@ -59,12 +103,13 @@ export default function SearchMapPopup({
                         <ul className="MapPopup-list">
                             {group.references.map((ref) => (
                                 <li key={ref.id}>
-                                    <Link
-                                        to={`${pathBase}/interviews/${ref.archive_id}`}
+                                    <MapPopupLink
+                                        projectId={ref.project_id}
+                                        archiveId={ref.archive_id}
                                         className="MapPopup-link"
                                     >
                                         {`${ref.display_name} (${ref.archive_id})`}
-                                    </Link>
+                                    </MapPopupLink>
                                 </li>
                             ))}
                         </ul>
@@ -86,9 +131,12 @@ export default function SearchMapPopup({
                                 <ul className="MapPopup-list">
                                     {refGroup.refs.map((ref) => (
                                         <li key={ref.id}>
-                                            <Link
+                                            <MapPopupLink
+                                                projectId={ref.project_id}
+                                                archiveId={ref.archive_id}
                                                 className="MapPopup-link MapPopup-link--small"
-                                                onClick={() =>
+                                                params={`tape=${ref.tape_nbr}&time=${formatTimecode(ref.time, true)}`}
+                                                onLinkClick={() =>
                                                     handleClick(
                                                         ref.archive_id,
                                                         ref.tape_nbr,
@@ -96,7 +144,6 @@ export default function SearchMapPopup({
                                                         ref.transcript_coupled
                                                     )
                                                 }
-                                                to={`${pathBase}/interviews/${ref.archive_id}`}
                                             >
                                                 <TapeAndTime
                                                     tape={ref.tape_nbr}
@@ -105,7 +152,7 @@ export default function SearchMapPopup({
                                                         ref.transcript_coupled
                                                     }
                                                 />
-                                            </Link>
+                                            </MapPopupLink>
                                         </li>
                                     ))}
                                 </ul>
