@@ -51,9 +51,11 @@ export default function SearchMapPopup({
             ) : (
                 referenceGroups.map((group) => (
                     <div key={group.id}>
-                        <h4 className="MapPopup-subHeading">
-                            {group.name} ({group.references.length})
-                        </h4>
+                        {group.name && (
+                            <h4 className="MapPopup-subHeading">
+                                {group.name} ({group.references.length})
+                            </h4>
+                        )}
                         <ul className="MapPopup-list">
                             {group.references.map((ref) => (
                                 <li key={ref.id}>

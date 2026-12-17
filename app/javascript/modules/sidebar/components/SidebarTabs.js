@@ -98,7 +98,7 @@ export default function SidebarTabs({
     const showInterviewTab = !!interview;
     const showRegistryTab =
         (!isLoggedIn && project?.has_visible_registry_entries) || isLoggedIn;
-    const showMapTab = hasMap && !project?.is_umbrella;
+    const showMapTab = hasMap;
     const showWorkbookTab = isLoggedIn;
     const showIndexingTab = isAuthorized({ type: 'General' }, 'edit');
     const showAdministrationTab = isAuthorized({ type: 'General' }, 'edit');

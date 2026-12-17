@@ -153,8 +153,11 @@ class SearchesController < ApplicationController
         # Full-text matches depend on individual grants absent from this shared key.
         json = Rails.cache.fetch "#{current_project.cache_key}-map-search-#{cache_key_params}-#{cache_key_date}-#{scope}", force: params[:fulltext].present? do
           search = Interview.archive_search(current_user, current_project, locale, params, 10_000)
+          umbrella = current_project.umbrella?
           repository = RegistryEntryRepository.new(current_project.id,
-            map_interviewee_ids(search), map_interview_ids(search), scope)
+            map_interviewee_ids(search), map_interview_ids(search), scope,
+            registry_entry_ids: umbrella ? umbrella_places_registry_entry_ids : nil,
+            all_reference_types: umbrella)
           registry_entries = repository.combined_entries_for_map()
 
           ActiveModelSerializers::SerializableResource.new(registry_entries,
@@ -170,24 +173,28 @@ class SearchesController < ApplicationController
   def map_references
     respond_to do |format|
       format.json do
-        registry_entry_id = params[:id]
         signed_in = current_user.present?
         has_permission = current_user&.accessible_projects&.include?(current_project)
         scope = map_scope
+        umbrella = current_project.umbrella?
+        registry_entry_ids = umbrella ?
+          umbrella_map_reference_entry_ids(params[:id]) :
+          params[:id]
 
         search = Interview.archive_search(current_user, current_project, locale, params, 10_000)
         interview_ids = map_interview_ids(search)
         repository = RegistryReferenceRepository.new
 
-        interview_refs = repository.map_interview_references_for(registry_entry_id,
-          map_interviewee_ids(search), interview_ids, scope)
+        interview_refs = repository.map_interview_references_for(registry_entry_ids,
+          map_interviewee_ids(search), interview_ids, scope,
+          all_reference_types: umbrella)
         interview_refs_serialized = ActiveModelSerializers::SerializableResource.new(interview_refs,
           each_serializer: SlimInterviewRegistryReferenceSerializer,
           default_locale: current_project.default_locale,
           signed_in: signed_in,
           has_permission: has_permission)
 
-        segment_refs = repository.map_segment_references_for(registry_entry_id,
+        segment_refs = repository.map_segment_references_for(registry_entry_ids,
           interview_ids, scope)
         segment_refs_serialized = ActiveModelSerializers::SerializableResource.new(segment_refs,
           each_serializer: SlimSegmentRegistryReferenceSerializer,
@@ -208,9 +215,13 @@ class SearchesController < ApplicationController
   def map_reference_types
     respond_to do |format|
       format.json do
-        registry_reference_types = RegistryReferenceType.for_map(I18n.locale, current_project.id)
+        if current_project.umbrella?
+          render json: []
+        else
+          registry_reference_types = RegistryReferenceType.for_map(I18n.locale, current_project.id)
 
-        render json: registry_reference_types, each_serializer: SlimRegistryReferenceTypeMapSerializer
+          render json: registry_reference_types, each_serializer: SlimRegistryReferenceTypeMapSerializer
+        end
       end
     end
   end
@@ -303,6 +314,31 @@ class SearchesController < ApplicationController
             current_user &&
             (current_user.admin? || current_user.roles?(current_project, 'General', 'edit')) ?
             ['public', 'restricted', 'unshared'] : 'public'
+  end
+
+  # Returns the registry entry IDs used for umbrella map references.
+  #
+  # A requested entry inside the umbrella places subtree includes its own
+  # descendants. Requests outside or without a matching subtree entry fall back
+  # to the whole umbrella places subtree.
+  #
+  # @param requested_id [String, Integer, nil] requested map registry entry ID
+  # @return [Array<Integer>] umbrella places subtree entry IDs
+  def umbrella_map_reference_entry_ids(requested_id)
+    places = RegistryEntry.umbrella_places
+    return [] unless places
+    subtree_ids = places.subtree_entry_ids
+    entry_id = requested_id.to_i
+    if entry_id.positive? && subtree_ids.include?(entry_id)
+      entry = RegistryEntry.find_by(id: entry_id)
+      return entry.subtree_entry_ids if entry
+    end
+    subtree_ids
+  end
+
+  # @return [Array<Integer>] all umbrella places subtree entry IDs
+  def umbrella_places_registry_entry_ids
+    @umbrella_places_registry_entry_ids ||= RegistryEntry.umbrella_places_subtree_entry_ids
   end
 
   def highlighted_text(interview, hit, field_name = 'text')

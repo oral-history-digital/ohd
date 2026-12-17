@@ -5,7 +5,7 @@ import { fetcher } from 'modules/api';
 import { getEditView } from 'modules/archive';
 import { sortByReferenceTypeOrder, useMapReferenceTypes } from 'modules/map';
 import { useSearchParams } from 'modules/query-string';
-import { usePathBase } from 'modules/routes';
+import { usePathBase, useProject } from 'modules/routes';
 import { getIsLoggedIn } from 'modules/user';
 import queryString from 'query-string';
 import { useSelector } from 'react-redux';
@@ -21,6 +21,8 @@ import sortSegmentRefs from './sortSegmentRefs';
 
 export default function useMapReferences(registryEntryId) {
     const pathBase = usePathBase();
+    const { project } = useProject() || {};
+    const isUmbrella = Boolean(project?.is_umbrella);
     const filter = useSelector(getMapFilter);
     const isEditView = useSelector(getEditView);
     const isLoggedIn = useSelector(getIsLoggedIn);
@@ -46,13 +48,25 @@ export default function useMapReferences(registryEntryId) {
     } = useSWRImmutable(path, fetcher);
 
     const interviewReferences = data?.interview_references;
-    const segmentReferences = filter.includes('segment')
+    const segmentReferences = isUmbrella
         ? data?.segment_references
-        : [];
+        : filter?.includes('segment')
+          ? data?.segment_references
+          : [];
     const numSegmentRefs = segmentReferences?.length;
 
     let referenceGroups = [];
-    if (referenceTypes && interviewReferences && filter) {
+    if (isUmbrella) {
+        if (Array.isArray(interviewReferences) && interviewReferences.length) {
+            referenceGroups = sortInterviewRefs([
+                {
+                    id: 'references',
+                    name: '',
+                    references: interviewReferences,
+                },
+            ]);
+        }
+    } else if (referenceTypes && interviewReferences && filter) {
         const transformData = flow(
             curry(filterReferences)(filter),
             curry(groupByType)(referenceTypes),
