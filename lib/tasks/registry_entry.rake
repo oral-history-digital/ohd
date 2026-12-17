@@ -30,6 +30,12 @@ namespace :registry_entry do
     end
   end
 
+  desc 'synchronize the places subtree of the umbrella project from public archives'
+  task :sync_umbrella_places => :environment do
+    stats = UmbrellaPlacesSync.perform
+    puts "Synchronized umbrella places: #{stats.map { |key, value| "#{key}=#{value}" }.join(', ')}"
+  end
+
   desc 'add normdata-id to registry-entries with lat-/lon-values'
   task :add_normdata_id => :environment do |t, args|
     require 'norm_data_api.rb'
